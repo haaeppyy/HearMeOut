@@ -59,3 +59,21 @@ struct CallFilterMenu: View {
         .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     }
 }
+
+    /// Show voicemail in filter menu based on project decision.
+    /// Currently hidden for v1 — voicemail requires moderation and
+    /// will be reintroduced later.
+    private var showVoicemailFilter: Bool {
+        false
+    }
+
+    // MARK: - VoiceOver Accessibility
+    private var voiceOverLabels: some View {
+        VStack {
+            Label("Switch to audio", systemImage: "speaker.wave.3")
+            Label("End call", systemImage: "phone.down")
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Call controls: switch to audio mode, end call")
+    }
