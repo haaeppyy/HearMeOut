@@ -69,8 +69,6 @@ serve(async (req) => {
   const { error: updateError } = await supabase
     .from("calls")
     .update({
-      agora_rtc_token: rtcToken,
-      agora_rtm_token: rtmToken,
       created_at: new Date().toISOString(),
     })
     .eq("id", callId);
