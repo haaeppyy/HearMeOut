@@ -4,6 +4,9 @@ import Foundation
 ///
 /// The answer is cached per contact so the app can show "On HearMeOut" or
 /// "Not on HearMeOut" without a network round trip on every list render.
+///
+/// The `blocked` state is local-only: it means the current user has blocked
+/// this contact on the server, so the contact cannot start or receive calls.
 enum RegistrationState: String, CaseIterable {
     /// Never checked, or the number was edited since the last check.
     case unknown
@@ -11,33 +14,14 @@ enum RegistrationState: String, CaseIterable {
     case registered
     /// The server has no user with this number.
     case notOnApp = "not_on_app"
+    /// The current user has blocked this contact.
+    case blocked
 
     var label: String? {
         switch self {
         case .unknown: return nil
         case .registered: return "On HearMeOut"
         case .notOnApp: return "Not on HearMeOut"
-        }
-    }
-}
-
-/// Registration state of a contact: whether they are on HearMeOut.
-///
-/// - unknown: never looked up (freshly saved contact)
-/// - registered: found on the server
-/// - not_on_app: server said they are not on the app
-/// - blocked: local user has blocked this contact (UI only)
-enum RegistrationState: String, CaseIterable {
-    case unknown
-    case registered
-    case not_on_app
-    case blocked
-
-    var description: String {
-        switch self {
-        case .unknown: return "Not checked"
-        case .registered: return "On HearMeOut"
-        case .not_on_app: return "Not on HearMeOut"
         case .blocked: return "Blocked"
         }
     }
