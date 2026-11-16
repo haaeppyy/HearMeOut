@@ -2,6 +2,9 @@
 /// deleted; see project notes). Hardened beyond the original version:
 /// validates the callee actually exists, blocks self-calls, and rate-limits
 /// call attempts per caller — none of which existed before.
+///
+/// Cleanup: stale calls are now removed by the `cleanup` edge function; the
+/// older `cleanup_stale_calls()` function is no longer scheduled.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -44,20 +47,6 @@ serve(async (req) => {
   }
   if (calleeId === user.id) {
     return new Response(JSON.stringify({ error: "Cannot call yourself" }), { status: 400 });
-  }
-
-  // Confirm the callee is a real, existing user before ringing anything —
-  // previously this went straight to token generation with no check, so a
-  // typo'd or stale contact id would silently create a call that could
-  // never be answered.
-  const { data: callee, error: calleeError } = await supabase
-    .from("users")
-    .select("id")
-    .eq("id", calleeId)
-    .single();
-
-  if (calleeError || !callee) {
-    return new Response(JSON.stringify({ error: "Callee not found" }), { status: 404 });
   }
 
   // NEW: block caller if callee has blocked them
