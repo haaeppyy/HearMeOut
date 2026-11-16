@@ -1,138 +1,76 @@
+import Combine
 import Foundation
-import Supabase
-import AudioToolbox
 
-/// Agora engine wrapper with call lifecycle, captions, and speech synthesis.
-///
-/// This is the heart of HearMeOut — it owns the Agora RTC connection,
-/// streams audio from remote playback into speech-to-text, and renders
-/// typed text as synthetic speech back into the call.
-@MainActor
-final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
+/// What the user is calling. VoIP only for now — `.phoneNumber` is removed
+/// on purpose rather than left as a dead/unsupported case; PSTN work is
+/// shelved, not deleted (see project notes), and re-adding this case is
+/// the right first step when that resumes, not something to leave half-wired
+/// in the meantime.
+enum CallTarget {
+    case contact(id: String, displayName: String)
 
-    // MARK: - Dependencies
-
-    /// The service that knows how to talk to Supabase.
-    private let supabase: SupabaseClient
-
-    /// The signaling client for token renewal and blocking checks.
-    private let signaling: CallSignalingClient
-
-    // MARK: - Engine Properties
-
-    /// Agora engine instance. Public only for testing, otherwise internal.
-    let agora: AgoraService
-
-    /// Current call state.
-    @Published private(set) var state: CallState = .idle
-
-    /// Transcript store for this call.
-    @Published private(set) var transcript: [TranscriptSegment] = []
-
-    /// Current call ID (if any)
-    private var currentCallID: String?
-
-    // MARK: - Initializer
-
-    init(supabase: SupabaseClient, signaling: CallSignalingClient, agora: AgoraService) {
-        self.supabase = supabase
-        self.signaling = signaling
-        self.agora = agora
-        super.init()
-        agora.delegate = self
+    var displayName: String {
+        switch self {
+        case .contact(_, let displayName): return displayName
+        }
     }
+}
 
-    // MARK: - Public API
+/// Events surfaced by a CallEngine for the view model to observe.
+enum CallEngineEvent {
+    case connecting
+    case ringing
+    case connected
+    case remoteJoined(UInt)
+    case ended
+    case failed(String)
+}
 
-    /// Starts an outgoing call to the given contact.
+/// Common surface `CallViewModel` drives, regardless of which engine is live.
+/// The two engines share `AgoraService`/`CallKitManager`/`CaptionService`
+/// underneath — this protocol only abstracts the pieces that genuinely
+/// diverge: call setup (VoIP push+RTM join vs. backend-brokered PSTN bridge)
+/// and where Type & Speak synthesis happens.
+protocol CallEngine: AnyObject {
+    var eventPublisher: AnyPublisher<CallEngineEvent, Never> { get }
+
+    /// The backend's id for this call, once the server has created it.
     ///
-    /// Throws if the contact has been blocked by the current user, or if the
-    /// remote user is not a HearMeOut user.
-    func startCall(to contact: Contact) async throws {
-        // Check if we have blocked the target user (opposite of G2)
-        let isBlocked = try await isBlockedByCurrentUser(targetUserID: contact.remoteUserID ?? contact.id.uuidString)
-        if isBlocked {
-            print("[CallEngine] Cannot start call: you have blocked this user")
-            throw CallError.blockedUser
-        }
+    /// This is what ties a device-local history row to the server's record
+    /// of the same call, so it has to survive past the end of the call.
+    var callId: String? { get }
 
-        // TODO: Also check if the target has blocked us using isBlockedByTarget
-        // This will need to call the is_blocked function on the server
-
-        print("[CallEngine] Starting call to \(contact.displayName)")
-        // TODO: Implement actual Agora call with text channel setup
-    }
-
-    /// Refreshes the Agora token for the current call via the call-join endpoint.
+    /// The channel used to send exact text to the other side.
     ///
-    /// Called when the Agora engine reports that the current token is about
-    /// to expire. Fetches a fresh token and re-joins the channel.
-    /// - Parameters:
-    ///   - callId: The call ID to refresh the token for
-    func refreshToken(for callId: String) async throws {
-        do {
-            let joinInfo = try await signaling.joinCall(callId: callId)
-            // Update the Agora engine with the new token
-            await agora.updateToken(joinInfo.rtcToken, rtmToken: joinInfo.rtmToken, channel: joinInfo.agoraChannel, uid: joinInfo.uid)
-        } catch {
-            print("[CallEngine] Token refresh failed: \(error)")
-            throw CallError.tokenRefreshFailed(error)
-        }
-    }
+    /// `nil` when the engine has no text transport.
+    var textChannel: TextChannel? { get }
 
-    /// Checks if the current user has blocked a target user.
-    /// - Parameters:
-    ///   - targetUserID: The userID of the person we might have blocked
-    /// - Returns: true if we have blocked the target user
-    private func isBlockedByCurrentUser(targetUserID: String) async throws -> Bool {
-        let currentUserID = try getCurrentUserID()
+    /// Sets the language used for speech synthesis.
+    func setLanguage(_ language: String)
 
-        let response = try await supabase
-            .from("blocked_users")
-            .select("blocked_user_id")
-            .eq("user_id", currentUserID)
-            .eq("blocked_user_id", targetUserID)
-            .single()
+    /// Both engines now synthesize sender-side — this is the shared
+    /// controller driving highlighting and authoritative stop. The View
+    /// binds to this directly rather than going through per-event plumbing.
+    var typeAndSpeak: TypeAndSpeakController { get }
 
-        if let error = response.error {
-            print("[CallEngine] Error checking blocked status: \(error)")
-            return false
-        }
+    func start(target: CallTarget) async throws
+    func end()
+    func toggleMute()
+    func toggleSpeaker()
 
-        return response.value != nil
-    }
+    /// Actual current mute state, read back from the engine's
+    /// `MicDuckCoordinator` rather than tracked separately by the
+    /// ViewModel — a second, independently-toggled bool there previously
+    /// went stale relative to what `AgoraService` was actually doing.
+    var isMuted: Bool { get }
 
-    /// Gets the current user's ID from the auth system.
-    private func getCurrentUserID() async throws -> String {
-        let response = try await supabase.auth.getUser()
-        guard let user = response.user else {
-            throw CallError.authError("Unable to get current user")
-        }
-        return user.id.uuidString
-    }
+    /// Synthesizes locally and injects into the outgoing track. Identical
+    /// in both engines now — VoIP no longer sends this as text-only over
+    /// RTM; RTM (where used) is a side-channel caption feed, not the
+    /// primary transport for this call.
+    func sendTypedText(_ text: String)
 
-    // MARK: - CallError enum
-
-    enum CallError: Error {
-        case blockedUser
-        case authError(String)
-        case engineError(String)
-        case networkError(String)
-        case tokenRefreshFailed(Error)
-
-        var localizedDescription: String {
-            switch self {
-            case .blockedUser:
-                return "You cannot call this user because you have blocked them."
-            case .authError(let message):
-                return message
-            case .engineError(let message):
-                return message
-            case .networkError(let message):
-                return message
-            case .tokenRefreshFailed(let error):
-                return "Failed to refresh token: \(error.localizedDescription)"
-            }
-        }
-    }
+    /// The pause/stop button. Authoritative: nothing queued past this call
+    /// reaches the far end.
+    func stopSpeaking()
 }
