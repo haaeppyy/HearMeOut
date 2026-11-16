@@ -385,3 +385,18 @@ extension AgoraService: AgoraAudioFrameDelegate {
     }
 
     private var tokenWillExpireCallback: (() -> Void)?
+
+// MARK: - AgoraRtcEngineDelegate
+
+extension AgoraService: AgoraRtcEngineDelegate {
+    func agoraRtcEngine(_ engine: AgoraRtcEngineKit, tokenWillExpire channel: String) {
+        print("[Agora] Token will expire for channel \(channel)")
+        tokenWillExpireCallback?()
+    }
+
+    func agoraRtcEngine(_ engine: AgoraRtcEngineKit, tokenDidExpire channel: String) {
+        print("[Agora] Token DID expire for channel \(channel)")
+        // Token has expired; call should be ended
+        eventSubject.send(.connectionStateChanged(state: .failed, reason: .tokenExpired))
+    }
+}
