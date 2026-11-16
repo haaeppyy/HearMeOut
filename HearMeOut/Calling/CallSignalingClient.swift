@@ -301,3 +301,52 @@ final class CallSignalingClient {
         }
     }
 }
+
+    // MARK: - Blocking
+
+    /// Block a user so they cannot start outgoing or incoming calls.
+    /// - Parameters:
+    ///   - blockedId: The UUID of the user to block
+    /// - Throws: If the user is already blocked, or the blocked user doesn't exist
+    func blockUser(blockedId: String) async throws {
+        var request = URLRequest(url: URL(string: "\(baseURL)/block-user")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(try await authTokenProvider())", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["blockedId": blockedId])
+
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response, data: data)
+    }
+
+    /// Unblock a user so they can start outgoing and incoming calls again.
+    /// - Parameters:
+    ///   - blockedId: The UUID of the user to unblock
+    func unblockUser(blockedId: String) async throws {
+        var request = URLRequest(url: URL(string: "\(baseURL)/unblock-user")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(try await authTokenProvider())", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["blockedId": blockedId])
+
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response, data: data)
+    }
+
+    /// Check if a user has been blocked by the current user.
+    /// - Parameters:
+    ///   - blockedId: The UUID of the user to check
+    /// - Returns: true if the user is blocked, false otherwise
+    func isBlocked(blockedId: String) async throws -> Bool {
+        var request = URLRequest(url: URL(string: "\(baseURL)/users-lookup/\(blockedId)")!)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(try await authTokenProvider())", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response, data: data)
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        return json["blocked"] as? Bool ?? false
+    }
