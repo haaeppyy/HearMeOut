@@ -20,3 +20,25 @@ enum RegistrationState: String, CaseIterable {
         }
     }
 }
+
+/// Registration state of a contact: whether they are on HearMeOut.
+///
+/// - unknown: never looked up (freshly saved contact)
+/// - registered: found on the server
+/// - not_on_app: server said they are not on the app
+/// - blocked: local user has blocked this contact (UI only)
+enum RegistrationState: String, CaseIterable {
+    case unknown
+    case registered
+    case not_on_app
+    case blocked
+
+    var description: String {
+        switch self {
+        case .unknown: return "Not checked"
+        case .registered: return "On HearMeOut"
+        case .not_on_app: return "Not on HearMeOut"
+        case .blocked: return "Blocked"
+        }
+    }
+}
