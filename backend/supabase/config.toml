@@ -10,9 +10,6 @@ project_id = "backend"
 [functions.cleanup]
 verify_jwt = false
 
-[functions.channel-token]
-verify_jwt = false
-
 [api]
 enabled = true
 # Port to use for the API URL.

@@ -20,8 +20,6 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { normalizeE164 } from "../_shared/phone.ts";
 
-const MAX_LOOKUPS_PER_MINUTE = 60;
-
 serve(async (req) => {
   if (req.method !== "GET") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405 });
@@ -55,21 +53,6 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({ error: "phone must be in E.164 format, e.g. +15551234567" }),
       { status: 400 }
-    );
-  }
-
-  // DB-backed rate limit: same as calls, per user, per minute
-  const windowStart = new Date(Date.now() - 60_000).toISOString();
-  const { count: recent } = await supabase
-    .from("users")
-    .select("id", { count: "exact", head: true })
-    .eq("id", user.id)
-    .gte("created_at", windowStart);
-
-  if ((recent ?? 0) >= MAX_LOOKUPS_PER_MINUTE) {
-    return new Response(
-      JSON.stringify({ error: "Too many lookup attempts — try again shortly" }),
-      { status: 429 }
     );
   }
 

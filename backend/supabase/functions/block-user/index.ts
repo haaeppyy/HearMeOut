@@ -63,11 +63,12 @@ serve(async (req) => {
     );
   }
 
-  // Terminate any ringing call where the blocked user is the callee
+  // Terminate any incoming ringing call from the blocked user to the blocker
   const { error: updateError } = await supabase
     .from("calls")
     .update({ status: "missed" })
-    .eq("callee_id", blockedId)
+    .eq("caller_id", blockedId)
+    .eq("callee_id", blocker.id)
     .eq("status", "ringing");
 
   if (updateError) {

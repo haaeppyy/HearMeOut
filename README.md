@@ -1,6 +1,6 @@
-# EchoSign VoIP
+# HearMeOut VoIP
 
-EchoSign is an iOS SwiftUI app for direct app-to-app audio calls. Agora carries audio; Supabase authenticates users and provides signaling; PushKit and CallKit present incoming calls.
+HearMeOut is an iOS SwiftUI app for direct app-to-app audio calls. Agora carries audio; Supabase authenticates users and provides signaling; PushKit and CallKit present incoming calls.
 
 Simulator receives calls only while the app is in the foreground.
 
@@ -39,7 +39,7 @@ Simulator receives calls only while the app is in the foreground.
      APNS_KEY_ID=... \
      APNS_TEAM_ID=... \
      APNS_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----' \
-     APNS_BUNDLE_ID=dev.echo.EchoSign \
+     APNS_BUNDLE_ID=dev.echo.HearMeOut \
      APNS_ENVIRONMENT=sandbox \
      CRON_SECRET='a-long-random-value'
    ```
@@ -48,10 +48,10 @@ Simulator receives calls only while the app is in the foreground.
 4. Deploy the functions. Each normal function validates the bearer token in its handler; `cleanup` has gateway JWT verification disabled because it accepts only `Bearer $CRON_SECRET` for the scheduled caller, and its handler rejects every other request.
 
    ```sh
-   supabase functions deploy calls call-join call-end call-history push-token users-lookup cleanup rate-limit channel-token
+   supabase functions deploy calls call-join call-end call-history push-token users-lookup cleanup rate-limit block-user unblock-user
    ```
-5. In [EchoSign/Secrets.swift](EchoSign/Secrets.swift), set `supabaseURL` and `supabaseAnonKey` from Supabase's Connect dialog. Use only the anon/publishable key. Never use the service-role key or Agora App Certificate in iOS.
-6. Open `EchoSign.xcodeproj`. The checked-in project is generated from `project.yml`; regenerate after project-file changes with `xcodegen generate`. The target has `EchoSign/Entitlements/EchoSign.entitlements` configured as `CODE_SIGN_ENTITLEMENTS`. In Apple Developer, create an APNs auth key with VoIP capability, enable Push Notifications for the app ID, and make sure the provisioning profile/environment matches the deployment.
+5. In [HearMeOut/Secrets.swift](HearMeOut/Secrets.swift), set `supabaseURL` and `supabaseAnonKey` from Supabase's Connect dialog. Use only the anon/publishable key. Never use the service-role key or Agora App Certificate in iOS.
+6. Open `HearMeOut.xcodeproj`. The checked-in project is generated from `project.yml`; regenerate after project-file changes with `xcodegen generate`. The target has `HearMeOut/Entitlements/HearMeOut.entitlements` configured as `CODE_SIGN_ENTITLEMENTS`. In Apple Developer, create an APNs auth key with VoIP capability, enable Push Notifications for the app ID, and make sure the provisioning profile/environment matches the deployment.
 
 ## Phone-to-simulator / two-phone test
 

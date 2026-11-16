@@ -49,22 +49,13 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Cannot call yourself" }), { status: 400 });
   }
 
-  // NEW: block caller if callee has blocked them
-  const { data: blocked, error: blockedError } = await supabase
+  // Check if caller is blocked by callee
+  const { data: blocked } = await supabase
     .from("blocked_users")
     .select("user_id")
     .eq("user_id", calleeId)
     .eq("blocked_user_id", user.id)
     .maybeSingle();
-
-  if (blocked) {
-    // The callee has explicitly blocked this caller.
-    // Do not create a call, do not ring, do not waste tokens.
-    return new Response(
-      JSON.stringify({ error: "Caller blocked by callee" }),
-      { status: 403 }
-    );
-  }
 
   // DB-backed rate limit — see the standalone `rate-limit` function's own
   // header note on why its in-memory store isn't trusted for this anymore.
@@ -118,10 +109,8 @@ serve(async (req) => {
       caller_id: user.id,
       callee_id: calleeId,
       call_type: "voip",
-      status: "ringing",
+      status: blocked ? "missed" : "ringing",
       agora_channel: agoraChannel,
-      agora_rtc_token: rtcToken,
-      agora_rtm_token: rtmToken,
       caller_agora_uid: uid,
       caller_display_name: callerDisplayName,
       caller_phone: callerPhone,
@@ -134,20 +123,19 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Failed to create call" }), { status: 500 });
   }
 
-  const pushSent = await sendVoipPush(calleeId, {
-    callId: call.id,
-    channelName: agoraChannel,
-    callerId: user.id,
-    callerName: callerDisplayName,
-    callerPhone: callerPhone ?? "",
-  });
+  let pushSent = false;
+  if (!blocked) {
+    pushSent = await sendVoipPush(calleeId, {
+      callId: call.id,
+      channelName: agoraChannel,
+      callerId: user.id,
+      callerName: callerDisplayName,
+      callerPhone: callerPhone ?? "",
+    });
 
-  if (!pushSent) {
-    // The call row exists and the caller can still see "ringing" state,
-    // but the callee's phone almost certainly won't ring. Surfacing this
-    // in the response (rather than only server-side logs) lets the client
-    // show something more honest than an infinite ringing spinner.
-    console.error(`[Calls] Push delivery failed for call ${call.id} to ${calleeId}`);
+    if (!pushSent) {
+      console.error(`[Calls] Push delivery failed for call ${call.id} to ${calleeId}`);
+    }
   }
 
   return new Response(
