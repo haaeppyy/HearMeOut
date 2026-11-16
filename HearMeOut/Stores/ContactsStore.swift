@@ -14,10 +14,12 @@ final class ContactsStore: ObservableObject {
 
     private let repository: ContactRepository
     private let scope: AccountScope
+    private let signaling: CallSignalingClient
 
-    init(repository: ContactRepository, scope: AccountScope) {
+    init(repository: ContactRepository, scope: AccountScope, signaling: CallSignalingClient) {
         self.repository = repository
         self.scope = scope
+        self.signaling = signaling
     }
 
     /// Loads the contacts for the current account.
@@ -90,6 +92,49 @@ final class ContactsStore: ObservableObject {
         return contacts.filter { $0.normalizedPhone == key }
     }
 
+    /// Block a contact on the server.
+    /// - Parameters:
+    ///   - contact: The contact to block
+    /// - Throws: If the server returns an error
+    func block(_ contact: Contact) async throws {
+        guard let remoteUserID = contact.remoteUserID else {
+            throw ContactsStoreError.missingRemoteUserID
+        }
+        try await signaling.blockUser(blockedId: remoteUserID)
+        // Update local state
+        var revised = contact
+        revised.isBlocked = true
+        upsert(revised)
+    }
+
+    /// Unblock a contact on the server.
+    /// - Parameters:
+    ///   - contact: The contact to unblock
+    func unblock(_ contact: Contact) async throws {
+        guard let remoteUserID = contact.remoteUserID else {
+            throw ContactsStoreError.missingRemoteUserID
+        }
+        try await signaling.unblockUser(blockedId: remoteUserID)
+        // Update local state
+        var revised = contact
+        revised.isBlocked = false
+        upsert(revised)
+    }
+
+    /// Check if a contact has been blocked by the current user.
+    /// - Parameters:
+    ///   - contact: The contact to check
+    /// - Returns: true if the contact is blocked
+    func isBlocked(_ contact: Contact) async -> Bool {
+        guard let remoteUserID = contact.remoteUserID else { return false }
+        do {
+            return try await signaling.isBlocked(blockedId: remoteUserID)
+        } catch {
+            print("Unable to check blocked status: \(error)")
+            return false
+        }
+    }
+
     private func replace(_ contact: Contact) {
         if let index = contacts.firstIndex(where: { $0.id == contact.id }) {
             contacts[index] = contact
@@ -98,4 +143,8 @@ final class ContactsStore: ObservableObject {
             contacts.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
     }
+}
+
+enum ContactsStoreError: Error {
+    case missingRemoteUserID
 }
