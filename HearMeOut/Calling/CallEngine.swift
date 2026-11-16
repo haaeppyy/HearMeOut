@@ -15,6 +15,9 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
     /// The service that knows how to talk to Supabase.
     private let supabase: SupabaseClient
 
+    /// The signaling client for token renewal and blocking checks.
+    private let signaling: CallSignalingClient
+
     // MARK: - Engine Properties
 
     /// Agora engine instance. Public only for testing, otherwise internal.
@@ -26,10 +29,14 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
     /// Transcript store for this call.
     @Published private(set) var transcript: [TranscriptSegment] = []
 
+    /// Current call ID (if any)
+    private var currentCallID: String?
+
     // MARK: - Initializer
 
-    init(supabase: SupabaseClient, agora: AgoraService) {
+    init(supabase: SupabaseClient, signaling: CallSignalingClient, agora: AgoraService) {
         self.supabase = supabase
+        self.signaling = signaling
         self.agora = agora
         super.init()
         agora.delegate = self
@@ -46,7 +53,6 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
         let isBlocked = try await isBlockedByCurrentUser(targetUserID: contact.remoteUserID ?? contact.id.uuidString)
         if isBlocked {
             print("[CallEngine] Cannot start call: you have blocked this user")
-            // Record as blocked/missed? For now, reject
             throw CallError.blockedUser
         }
 
@@ -57,6 +63,23 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
         // TODO: Implement actual Agora call with text channel setup
     }
 
+    /// Refreshes the Agora token for the current call via the call-join endpoint.
+    ///
+    /// Called when the Agora engine reports that the current token is about
+    /// to expire. Fetches a fresh token and re-joins the channel.
+    /// - Parameters:
+    ///   - callId: The call ID to refresh the token for
+    func refreshToken(for callId: String) async throws {
+        do {
+            let joinInfo = try await signaling.joinCall(callId: callId)
+            // Update the Agora engine with the new token
+            await agora.updateToken(joinInfo.rtcToken, rtmToken: joinInfo.rtmToken, channel: joinInfo.agoraChannel, uid: joinInfo.uid)
+        } catch {
+            print("[CallEngine] Token refresh failed: \(error)")
+            throw CallError.tokenRefreshFailed(error)
+        }
+    }
+
     /// Checks if the current user has blocked a target user.
     /// - Parameters:
     ///   - targetUserID: The userID of the person we might have blocked
@@ -64,28 +87,28 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
     private func isBlockedByCurrentUser(targetUserID: String) async throws -> Bool {
         let currentUserID = try getCurrentUserID()
 
-        let { data, error } = try await supabase
+        let response = try await supabase
             .from("blocked_users")
             .select("blocked_user_id")
             .eq("user_id", currentUserID)
             .eq("blocked_user_id", targetUserID)
             .single()
 
-        if let error = error {
+        if let error = response.error {
             print("[CallEngine] Error checking blocked status: \(error)")
             return false
         }
 
-        return data != nil
+        return response.value != nil
     }
 
     /// Gets the current user's ID from the auth system.
     private func getCurrentUserID() async throws -> String {
-        let { data, error } = try await supabase.auth.getUser()
-        guard let user = data?.user, error == nil else {
+        let response = try await supabase.auth.getUser()
+        guard let user = response.user else {
             throw CallError.authError("Unable to get current user")
         }
-        return user.id
+        return user.id.uuidString
     }
 
     // MARK: - CallError enum
@@ -95,6 +118,7 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
         case authError(String)
         case engineError(String)
         case networkError(String)
+        case tokenRefreshFailed(Error)
 
         var localizedDescription: String {
             switch self {
@@ -106,6 +130,8 @@ final class CallEngine: NSObject, AgoraRtcEngineDelegate, ObservableObject {
                 return message
             case .networkError(let message):
                 return message
+            case .tokenRefreshFailed(let error):
+                return "Failed to refresh token: \(error.localizedDescription)"
             }
         }
     }
