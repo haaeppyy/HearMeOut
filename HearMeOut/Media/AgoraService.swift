@@ -361,3 +361,27 @@ extension AgoraService: AgoraAudioFrameDelegate {
         return true
     }
 }
+
+    /// Updates the token for the current channel.
+    ///
+    /// Called by CallEngine when the Agora engine reports that the current
+    /// token is about to expire. This re-joins the channel with the new
+    /// token without leaving the call.
+    /// - Parameters:
+    ///   - token: The new Agora RTC token
+    ///   - rtmToken: The new Agora RTM token
+    ///   - channel: The channel name
+    ///   - uid: The UID for the call
+    func updateToken(_ token: String, rtmToken: String, channel: String, uid: UInt) {
+        engine.renewToken(token, for: channel)
+        print("[Agora] Token renewed for channel \(channel)")
+    }
+
+    /// Registers a callback for the `tokenWillExpire` event from the Agora engine.
+    /// This is called by CallEngine to wire up token renewal.
+    func onTokenWillExpire(_ callback: @escaping () -> Void) {
+        // Agora engine's delegate will call this when the token is about to expire
+        self.tokenWillExpireCallback = callback
+    }
+
+    private var tokenWillExpireCallback: (() -> Void)?
