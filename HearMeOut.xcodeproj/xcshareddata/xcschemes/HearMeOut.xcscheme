@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme
+   LastUpgradeVersion = "9999"
+   version = "1.6">
+   <BuildAction
+      buildImplicitDependencies = "YES"
+      parallelizeBuild = "YES"
+      buildArchitectures = "YES">
+      <BuildActionEntry
+         buildForTesting = "YES"
+         buildForRunning = "YES"
+         buildForProfiling = "YES"
+         buildForAnalyzing = "YES"
+         buildForArchiving = "YES">
+         <BuildableReference
+            BuildableName = "HearMeOut.app"
+            BlueprintName = "HearMeOut"
+            ReferencedContainer = "container:HearMeOut.xcodeproj">
+         </BuildableReference>
+      </BuildActionEntry>
+   </BuildAction>
+   <LaunchAction
+      buildConfiguration = "Debug"
+      selectedDebuggerIdentifier = "Xcode.IDGDebugging.Launcher"
+      launchOutsideWorkspace = "NO"
+      useCustomWorkingDirectory = "NO"
+      allowDebuggingRedirects = "YES"
+      actionType = "Run">
+      <BuildableReference
+         BuildableName = "HearMeOut.app"
+         BlueprintName = "HearMeOut"
+         ReferencedContainer = "container:HearMeOut.xcodeproj">
+      </BuildableReference>
+      <MacroExpansion>
+         <BlueprintName>HearMeOut</BlueprintName>
+      </MacroExpansion>
+   </LaunchAction>
+   <ProfileAction
+      buildConfiguration = "Release"
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      savedToolIdentifier = ""
+      useCustomWorkingDirectory = "NO"
+      actionType = "Profile">
+      <BuildableReference
+         BuildableName = "HearMeOut.app"
+         BlueprintName = "HearMeOut"
+         ReferencedContainer = "container:HearMeOut.xcodeproj">
+      </BuildableReference>
+   </ProfileAction>
+   <AnalyzeAction
+      buildConfiguration = "Debug">
+      <BuildableReference
+         BuildableName = "HearMeOut.app"
+         BlueprintName = "HearMeOut"
+         ReferencedContainer = "container:HearMeOut.xcodeproj">
+      </BuildableReference>
+   </AnalyzeAction>
+   <TestAction
+      buildConfiguration = "Debug"
+      selectedDebuggerIdentifier = ""
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      useCustomWorkingDirectory = "NO"
+      actionType = "RunTests">
+      <BuildableReference
+         BuildableName = "HearMeOut.app"
+         BlueprintName = "HearMeOut"
+         ReferencedContainer = "container:HearMeOut.xcodeproj">
+      </BuildableReference>
+      <Testables>
+         <TestableReference
+            BuildableName = "HearMeOutTests.xctest"
+            BlueprintName = "HearMeOutTests"
+            ReferencedContainer = "container:HearMeOut.xcodeproj"
+            TestTargetID = "HearMeOutTests"
+            SkippedTests = "HearMeOutTests/TranscriptStoreTests"
+            RunTestsOnAllProducts = "YES">
+         </TestableReference>
+      </Testables>
+   </TestAction>
+</Scheme>
