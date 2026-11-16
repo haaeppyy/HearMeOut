@@ -355,3 +355,25 @@ final class CallViewModel: ObservableObject, Identifiable {
         }
     }
 }
+
+    // MARK: - Token Renewal (G12)
+
+    /// Sets up the token renewal callback for the Agora engine.
+    ///
+    /// When the Agora engine reports that the current token is about to
+    /// expire, this calls `refreshToken` on the CallEngine, which fetches
+    /// a fresh token from the server and re-joins the channel.
+    private func setupTokenRenewal() {
+        guard let engine = engine else { return }
+        engine.agora.onTokenWillExpire { [weak self] in
+            guard let self = self, let callId = self.callId else { return }
+            Task {
+                do {
+                    try await engine.refreshToken(for: callId)
+                } catch {
+                    print("[CallViewModel] Token renewal failed: \(error)")
+                    self.errorMessage = "Token renewal failed: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
