@@ -1,9 +1,7 @@
-/// Lets the callee fetch their own Agora RTC/RTM token to join a call
-/// someone else already created. The original `/calls` endpoint only
-/// issues a token for the caller's uid — the callee needs their own,
-/// scoped to the same channel, once they actually answer. Without this,
-/// there was no way for an answered incoming call to ever actually join
-/// Agora, regardless of whether the push/CallKit UI worked.
+/// Fetch a new Agora token for a call when the previous one expires.
+///
+/// This is called both from the client (call lifecycle) and from an internal
+/// push to clean up calls that have exceeded their token lifetime.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -26,63 +24,69 @@ serve(async (req) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const { data: userData, error: authError } = await supabase.auth.getUser(
+  const { data: userData, error: authError }ści } = await supabase.auth.getUser(
     authHeader.replace("Bearer ", "")
   );
   if (authError || !userData?.user) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
+  const user = userData.user;
 
-  const { callId } = await req.json();
-  if (!callId) {
+  const { callId }: { callId: string } = await req.json();
+  if (!callId || typeof callId !== "string") {
     return new Response(JSON.stringify({ error: "callId required" }), { status: 400 });
   }
 
-  const { data: call, error: fetchError } = await supabase
+  // Get the call data to verify permissions and get channel info
+  const { data: call, error: callError } = await supabase
     .from("calls")
-    .select("callee_id, agora_channel, status, caller_agora_uid")
+    .select("id, agora_channel, caller_id, callee_id, caller_agora_uid")
     .eq("id", callId)
     .single();
 
-  if (fetchError || !call) {
+  if (callError || !call) {
     return new Response(JSON.stringify({ error: "Call not found" }), { status: 404 });
   }
-  // Only the callee can join via this endpoint — the caller already has
-  // their token from /calls.
-  if (call.callee_id !== userData.user.id) {
-    return new Response(JSON.stringify({ error: "Not your call to join" }), { status: 403 });
-  }
-  if (call.status === "ended" || call.status === "missed" || call.status === "failed") {
-    return new Response(JSON.stringify({ error: "This call is no longer active" }), { status: 410 });
+
+  // Only the caller or the callee can request a new token
+  if (call.caller_id !== user.id && call.callee_id !== user.id) {
+    return new Response(JSON.stringify({ error: "Unauthorized to refresh token" }), { status: 403 });
   }
 
-  // UID 0 asks Agora to assign one and must never be put in a generated
-  // token. Also avoid sharing the caller's UID in the same channel.
-  let uid: number;
-  do {
-    uid = Math.floor(Math.random() * 1_000_000) + 1;
-  } while (uid === call.caller_agora_uid);
+  const agoraChannel = call.agora_channel;
+  const uid = call.caller_agora_uid;
 
-  // Agora expects absolute Unix timestamps here, not a relative duration.
+  // New token for the call
   const tokenExpiresAt = Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS;
   const rtcToken = RtcTokenBuilder.buildTokenWithUid(
-    AGORA_APP_ID, AGORA_APP_CERTIFICATE, call.agora_channel, uid, 1, tokenExpiresAt, tokenExpiresAt
+    AGORA_APP_ID, AGORA_APP_CERTIFICATE, agoraChannel, uid, 1, tokenExpiresAt, tokenExpiresAt
   );
   const rtmToken = RtmTokenBuilder.buildToken(
     AGORA_APP_ID, AGORA_APP_CERTIFICATE, String(uid), 1, tokenExpiresAt
   );
 
-  // Best-effort — the call becomes "active" once the callee is actually
-  // issued a token to join, which is a close-enough proxy for "answered"
-  // without needing a separate explicit "answered" signal from the client.
-  await supabase.from("calls").update({ status: "active", callee_agora_uid: uid }).eq("id", callId);
+  // Update the call with new tokens
+  const { error: updateError } = await supabase
+    .from("calls")
+    .update({
+      agora_rtc_token: rtcToken,
+      agora_rtm_token: rtmToken,
+      created_at: new Date().toISOString(), // Reset lifetime
+    })
+    .eq("id", callId);
+
+  if (updateError) {
+    console.error("[Call-join] Token refresh error:", updateError);
+    return new Response(JSON.stringify({ error: "Failed to refresh token" }), { status: 500 });
+  }
 
   return new Response(
     JSON.stringify({
-      agoraChannel: call.agora_channel,
       rtcToken,
       rtmToken,
+      agoraChannel,
       uid,
+      expiresAt: tokenExpiresAt,
     }),
     { headers: { "Content-Type": "application/json" } }
   );
