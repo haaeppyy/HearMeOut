@@ -24,7 +24,7 @@ serve(async (req) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const { data: userData, error: authError }ści } = await supabase.auth.getUser(
+  const { data: userData, error: authError } = await supabase.auth.getUser(
     authHeader.replace("Bearer ", "")
   );
   if (authError || !userData?.user) {
@@ -71,7 +71,7 @@ serve(async (req) => {
     .update({
       agora_rtc_token: rtcToken,
       agora_rtm_token: rtmToken,
-      created_at: new Date().toISOString(), // Reset lifetime
+      created_at: new Date().toISOString(),
     })
     .eq("id", callId);
 
