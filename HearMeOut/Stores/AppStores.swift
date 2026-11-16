@@ -23,7 +23,11 @@ final class AppStores: ObservableObject {
             accounts: database.accounts,
             scope: scope
         )
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: signaling
+        )
         self.signaling = signaling
         self.scope = scope
         self.profile = profile
@@ -51,8 +55,8 @@ final class AppStores: ObservableObject {
 
     /// Clears the signed-out account's data from the screen.
     ///
-    /// The rows stay on the device — they are keyed by account, so the next
-    /// sign-in finds them again.
+    /// The rows stay on the device — they are keyed by account, so the
+    /// next sign-in finds them again.
     func resetForSignOut() {
         profile.reset()
         contacts.load()
@@ -98,23 +102,5 @@ final class AppStores: ObservableObject {
         } catch {
             print("Unable to sync the call history: \(error.localizedDescription)")
         }
-    }
-
-    /// Saves the user's profile to the server and applies it locally.
-    func saveProfile(
-        displayName: String,
-        phone: String,
-        communicationProfile: String,
-        language: String
-    ) async throws {
-        let server = try await signaling.saveProfile(body: [
-            "display_name": displayName,
-            "phone": phone,
-            "communication_profile": communicationProfile,
-            "language": language,
-        ])
-        try profile.apply(serverProfile: server, userID: server.id)
-        contacts.load()
-        callHistory.load()
     }
 }
