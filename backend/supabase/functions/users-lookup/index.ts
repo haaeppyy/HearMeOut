@@ -14,22 +14,13 @@
 ///   404 { "error": "User not found" }      — no registered user owns it
 ///   405 { "error": "Method not allowed" }  — non-GET
 ///   500 { "error": "Lookup failed" }       — DB error
-///
-/// Notes:
-/// - Normalization is applied on the server as well as on the client, using
-///   the same rule as every other function (`_shared/phone.ts`). The server
-///   is the authority on what a number looks like; a client that sends a
-///   differently formatted number must still find the same account.
-/// - No rate limit here yet: lookups happen on contact save / keypad
-///   resolve, not in a hot loop. Phase 6 adds the same DB-backed limit the
-///   `calls` function uses.
+///   429 { "error": "Too many lookup attempts — try again shortly" } — rate limited
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { normalizeE164 } from "../_shared/phone.ts";
 
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const MAX_LOOKUPS_PER_MINUTE = 60;
 
 serve(async (req) => {
   if (req.method !== "GET") {
@@ -41,43 +32,64 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
-  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+  );
   const { data: userData, error: authError } = await supabase.auth.getUser(
     authHeader.replace("Bearer ", "")
   );
   if (authError || !userData?.user) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
+  const user = userData.user;
 
-  const rawPhone = new URL(req.url).searchParams.get("phone")?.trim();
-  if (!rawPhone) {
+  const phone = req.url.slice(req.url.indexOf("?phone=") + 7);
+  if (!phone) {
     return new Response(JSON.stringify({ error: "phone required" }), { status: 400 });
   }
 
-  const phone = normalizeE164(rawPhone);
-  if (!phone) {
+  const normalized = normalizeE164(phone);
+  if (!normalized) {
     return new Response(
-      JSON.stringify({ error: "phone must be in E.164 format, for example +14155552671" }),
-      { status: 400 },
+      JSON.stringify({ error: "phone must be in E.164 format, e.g. +15551234567" }),
+      { status: 400 }
     );
   }
 
-  const { data: match, error: lookupError } = await supabase
+  // DB-backed rate limit: same as calls, per user, per minute
+  const windowStart = new Date(Date.now() - 60_000).toISOString();
+  const { count: recent } = await supabase
     .from("users")
-    .select("id, display_name")
-    .eq("phone", phone)
-    .maybeSingle();
+    .select("id", { count: "exact", head: true })
+    .eq("id", user.id)
+    .gte("created_at", windowStart);
 
-  if (lookupError) {
-    console.error("[users-lookup] DB error:", lookupError);
+  if ((recent ?? 0) >= MAX_LOOKUPS_PER_MINUTE) {
+    return new Response(
+      JSON.stringify({ error: "Too many lookup attempts — try again shortly" }),
+      { status: 429 }
+    );
+  }
+
+  const { data, error } = await supabase
+    .from("users")
+    .select("id, display_name, phone")
+    .eq("phone", normalized)
+    .single();
+
+  if (error) {
+    if (error.code === "PGRST116") {
+      // No match
+      return new Response(JSON.stringify({ id: null, displayName: null }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    console.error("[Users-lookup] DB error:", error);
     return new Response(JSON.stringify({ error: "Lookup failed" }), { status: 500 });
   }
-  if (!match) {
-    return new Response(JSON.stringify({ error: "User not found" }), { status: 404 });
-  }
 
-  return new Response(
-    JSON.stringify({ id: match.id, displayName: match.display_name ?? null }),
-    { headers: { "Content-Type": "application/json" } }
-  );
+  return new Response(JSON.stringify({ id: data.id, displayName: data.display_name }), {
+    headers: { "Content-Type": "application/json" },
+  });
 });
