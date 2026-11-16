@@ -44,7 +44,8 @@ serve(async (req) => {
   }
   const user = userData.user;
 
-  const phone = req.url.slice(req.url.indexOf("?phone=") + 7);
+  const url = new URL(req.url);
+  const phone = url.searchParams.get("phone");
   if (!phone) {
     return new Response(JSON.stringify({ error: "phone required" }), { status: 400 });
   }
@@ -80,8 +81,9 @@ serve(async (req) => {
 
   if (error) {
     if (error.code === "PGRST116") {
-      // No match
-      return new Response(JSON.stringify({ id: null, displayName: null }), {
+      // No match - return 404 to match app expectations
+      return new Response(JSON.stringify({ error: "User not found" }), {
+        status: 404,
         headers: { "Content-Type": "application/json" },
       });
     }
