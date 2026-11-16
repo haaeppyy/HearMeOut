@@ -53,32 +53,3 @@ struct Contact: Identifiable, Hashable {
         PhoneNumber.matchingKey(phoneNumber)
     }
 }
-
-    /// Whether the contact has been blocked by the current user.
-    /// This is used for UI purposes (e.g., showing a "blocked" badge).
-    var isBlocked: Bool {
-        get {
-            if let id = self.id.uuidString, let recordID = record?.id {
-                return record?.registrationState == .blocked ?? false
-            }
-            return false
-        }
-        set {
-            var r = self.record
-            if newValue {
-                r.registrationState = .blocked
-            }
-        }
-    }
-
-    /// Block or unblock this contact.
-    /// This updates the local record and syncs to Supabase via ContactsStore.
-    func setBlocked(_ blocked: Bool) {
-        var r = self.record
-        if blocked {
-            r.registrationState = .blocked
-        } else {
-            r.registrationState = .registered
-        }
-        // TODO: Sync to server via ContactsStore
-    }
