@@ -25,6 +25,10 @@ fi
 TS=$(date +%s)
 PASS=0
 FAIL=0
+# Phones are UNIQUE in public.users, so each run needs its own pair or a
+# second run against the same project collides with the first run's users.
+PHONE_A="+1555${TS: -6}1"
+PHONE_B="+1555${TS: -6}2"
 
 pass() { PASS=$((PASS + 1)); echo "PASS: $1"; }
 fail() { FAIL=$((FAIL + 1)); echo "FAIL: $1 -- $2"; }
@@ -61,14 +65,16 @@ B_ID=$(echo "$B_JSON" | python3 -c "import sys,json; print((json.load(sys.stdin)
 B_TOK=$(echo "$B_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token') or (d.get('session') or {}).get('access_token') or '')")
 [ -n "$B_ID" ] && [ -n "$B_TOK" ] && pass "signup B returns user + session" || fail "signup B" "$B_JSON"
 
-echo "--- profile phones (app syncProfile path) ---"
-api PATCH "/rest/v1/users?id=eq.$A_ID" "$A_TOK" '{"phone":"+15550001111"}' > /dev/null
-api PATCH "/rest/v1/users?id=eq.$B_ID" "$B_TOK" '{"phone":"+15550002222"}' > /dev/null
-PHONES_OK=$(api GET "/rest/v1/users?select=phone" "$A_TOK" | grep -c "15550001111")
-[ "$PHONES_OK" = "1" ] && pass "phone sync via REST" || fail "phone sync" "missing"
+echo "--- profile phones (profile function) ---"
+# Clients cannot write public.users directly (migration 008), so phones are
+# set through the service-role profile function, same as the app does.
+A_PROF=$(api POST /functions/v1/profile "$A_TOK" "{\"phone\":\"$PHONE_A\"}")
+B_PROF=$(api POST /functions/v1/profile "$B_TOK" "{\"phone\":\"$PHONE_B\"}")
+echo "$A_PROF" | grep -q "\"phone\":\"$PHONE_A\"" && pass "profile sets phone A" || fail "profile phone A" "$A_PROF"
+echo "$B_PROF" | grep -q "\"phone\":\"$PHONE_B\"" && pass "profile sets phone B" || fail "profile phone B" "$B_PROF"
 
 echo "--- users-lookup ---"
-OUT=$(api GET "/functions/v1/users-lookup?phone=%2B15550002222" "$A_TOK")
+OUT=$(api GET "/functions/v1/users-lookup?phone=%2B${PHONE_B#+}" "$A_TOK")
 echo "$OUT" | grep -q "\"id\":\"$B_ID\"" && pass "lookup hit returns B" || fail "lookup hit" "$OUT"
 assert_status "lookup unknown → 404" 404 "$BASE/functions/v1/users-lookup?phone=%2B19998887777" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK"
 assert_status "lookup missing phone → 400" 400 "$BASE/functions/v1/users-lookup" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK"

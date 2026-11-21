@@ -25,15 +25,17 @@ EXCEPTION WHEN OTHERS THEN
 END
 $$;
 
-SELECT cron.schedule(
+select cron.unschedule('cleanup-stale-calls');
+
+select cron.schedule(
   'cleanup-stale-calls',
   '* * * * *',
   $$
-  SELECT net.http_post(
-    url := '__FUNCTIONS_BASE_URL__/functions/v1/cleanup',
+  select net.http_post(
+    url := 'https://moxklalfnzslttsvpmrr.supabase.co/functions/v1/cleanup',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer __CRON_SECRET__'
+      'Authorization', 'Bearer 867433696446a502b9f14d2911b3768acf21c5d3b3162af7834e02caa0de2ae3'
     ),
     body := '{}'::jsonb
   );

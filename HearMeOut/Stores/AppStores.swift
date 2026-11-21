@@ -90,6 +90,22 @@ final class AppStores: ObservableObject {
         callHistory.load()
     }
 
+    /// Saves onboarding profile details to the server and refreshes the local copy.
+    func saveProfile(
+        displayName: String,
+        phone: String,
+        communicationProfile: String,
+        language: String
+    ) async throws {
+        let saved = try await signaling.saveProfile(body: [
+            "display_name": displayName,
+            "phone": phone,
+            "communication_profile": communicationProfile,
+            "language": language
+        ])
+        try profile.apply(serverProfile: saved, userID: saved.id)
+    }
+
     /// Reconciles the call history with the server.
     ///
     /// This is how a call that happened while the app was closed — one

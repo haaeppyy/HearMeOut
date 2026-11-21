@@ -300,7 +300,6 @@ final class CallSignalingClient {
             }
         }
     }
-}
 
     // MARK: - Blocking
 
@@ -350,3 +349,4 @@ final class CallSignalingClient {
         }
         return json["blocked"] as? Bool ?? false
     }
+}

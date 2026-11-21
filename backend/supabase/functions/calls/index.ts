@@ -49,6 +49,23 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Cannot call yourself" }), { status: 400 });
   }
 
+  // Confirm the callee is a real, existing user before ringing anything.
+  // Without this an unknown id reaches the insert, trips the foreign key and
+  // comes back as a 500 instead of a clean 404.
+  const { data: callee, error: calleeError } = await supabase
+    .from("users")
+    .select("id")
+    .eq("id", calleeId)
+    .maybeSingle();
+
+  if (calleeError) {
+    console.error("[Calls] Callee lookup failed:", calleeError);
+    return new Response(JSON.stringify({ error: "Callee lookup failed" }), { status: 500 });
+  }
+  if (!callee) {
+    return new Response(JSON.stringify({ error: "Callee not found" }), { status: 404 });
+  }
+
   // Check if caller is blocked by callee
   const { data: blocked } = await supabase
     .from("blocked_users")

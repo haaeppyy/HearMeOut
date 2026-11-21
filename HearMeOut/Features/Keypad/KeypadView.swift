@@ -219,7 +219,7 @@ struct KeypadView: View {
                 lookup = .registered
             case .notOnApp:
                 lookup = .notOnApp
-            case .unknown:
+            case .unknown, .blocked:
                 lookup = .failed
             }
 

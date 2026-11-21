@@ -134,7 +134,7 @@ final class CallRepository {
     }
 
     func delete(id: String) throws {
-        try db.write { database in
+        _ = try db.write { database in
             try RecentCallRecord.deleteOne(database, key: id)
         }
     }
@@ -142,7 +142,7 @@ final class CallRepository {
     /// Points the call history rows for one phone number at a contact that
     /// was added to the directory afterwards.
     func linkContact(id: String, phoneNumber: String, profileID: String) throws {
-        try db.write { database in
+        _ = try db.write { database in
             try database.execute(
                 sql: """
                     UPDATE recent_call

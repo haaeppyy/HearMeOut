@@ -82,16 +82,16 @@ final class IncomingCallListener {
                 // that starts ringing and is then cancelled arrives as an
                 // insert followed by an update.
                 await withTaskGroup(of: Void.self) { group in
-                    group.addTask { [weak self] in
+                    group.addTask { @MainActor [weak self] in
                         for await insertion in inserts {
                             guard let call = try? Self.decode(insertion) else { continue }
-                            await MainActor.run { self?.onIncomingCall?(call) }
+                            self?.onIncomingCall?(call)
                         }
                     }
-                    group.addTask { [weak self] in
+                    group.addTask { @MainActor [weak self] in
                         for await update in updates {
                             guard let call = try? Self.decode(update) else { continue }
-                            await MainActor.run { self?.handleUpdate(call) }
+                            self?.handleUpdate(call)
                         }
                     }
                 }

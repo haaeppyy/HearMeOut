@@ -1,8 +1,6 @@
 -- EchoSign Calls Migration
 -- Creates the call tracking tables for VoIP and PSTN calls.
 
--- Enable UUID extension
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- Call status enum
 DO $$ BEGIN
@@ -44,7 +42,7 @@ END $$;
 
 -- Calls table
 CREATE TABLE IF NOT EXISTS calls (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     caller_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     callee_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
     callee_phone TEXT,
@@ -70,7 +68,7 @@ CREATE TABLE IF NOT EXISTS calls (
 
 -- Call legs table (for tracking individual legs of a call)
 CREATE TABLE IF NOT EXISTS call_legs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     call_id UUID NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
     leg_type TEXT NOT NULL CHECK (leg_type IN ('caller', 'callee', 'bot')),
     user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
