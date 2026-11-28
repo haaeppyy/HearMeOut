@@ -24,6 +24,8 @@
 	<string>HearMeOut uses the microphone to transmit your voice during calls and to enable live captions.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>HearMeOut uses speech recognition to turn what the other person says during a call into live text captions, and to synthesize what you type aloud.</string>
+	<key>NSPersonalVoiceUsageDescription</key>
+	<string>HearMeOut uses your Personal Voice to speak text aloud in your own voice. Your voice data never leaves your device.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>voip</string>

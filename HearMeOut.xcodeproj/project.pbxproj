@@ -14,6 +14,7 @@
 		10D7734495FBD010D51ABD6B /* TypeAndSpeakController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1243C1DC0A82DD3ABE8225 /* TypeAndSpeakController.swift */; };
 		12BDAD9FFF882D938885A5DF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 62556641EDD8B8B0FF67045E /* Assets.xcassets */; };
 		156DB4013BB6BCEEBFBB2A25 /* RecentCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEE1A234A8C1C27C0A26C0D5 /* RecentCall.swift */; };
+		1769C7B8EEA8CFDA0035D091 /* SpeechManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEB5E4D499116C02D4C2F23F /* SpeechManager.swift */; };
 		190B2832E83B2EFE6584D262 /* CallRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35CCEDBD14DFCFB7473A04A1 /* CallRouter.swift */; };
 		232D37C561BE6C6A162D7E29 /* ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A786575E4C563FC2194DB5F8 /* ProfileStore.swift */; };
 		277F6D6DFE2FD2568E488CB5 /* ContactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C2226E0B78D587E67FF781 /* ContactsView.swift */; };
@@ -24,6 +25,7 @@
 		3BA79BC1B33FAA25B0DB58B9 /* ContactAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72F052984945E01CDE6B5248 /* ContactAvatar.swift */; };
 		3C859223E9863B7287292063 /* CallState.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC59DA8059E8508C83220214 /* CallState.swift */; };
 		3DD2A6ADC8ED5DBFA23F6A8A /* MicDuckCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5C1E7A51600421941EF547 /* MicDuckCoordinator.swift */; };
+		3E1D95735839DB6595C35455 /* PersonalVoiceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E7D2593C508D01E81585834 /* PersonalVoiceService.swift */; };
 		3EB03083CE1272298C8EB50A /* AppStores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF317E16850A01A8CD1E324 /* AppStores.swift */; };
 		3FA33DED9FF061B289296AFC /* AccountScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = C955F00EA6658F302CCA6F31 /* AccountScope.swift */; };
 		42FA68BD44FA87836FFC9844 /* EmptyCallsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E22CA95922520C2E9F7E0AE /* EmptyCallsState.swift */; };
@@ -40,6 +42,7 @@
 		5E73BC8FAAD81F5F42749A46 /* CallOutcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 363D685BE21DE65524A72ECD /* CallOutcome.swift */; };
 		6272ADD4F2CA3EA3C9C85A1A /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE355F1DD38090B173227221 /* PersistenceTests.swift */; };
 		68F3E1FC49FD9E8ABCB8311F /* CallSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4090FC222CA340247A375C11 /* CallSummary.swift */; };
+		702E72EBA3D8EF655F857AED /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F775D852D2F78308DA9D2AED /* Localizable.strings */; };
 		710874400E3866D2F7594038 /* Repositories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BEC00628DE06960AD8CF605 /* Repositories.swift */; };
 		748CA81E57A12D73C9E2963B /* EngineTestViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E69C474345DAED97291DF4 /* EngineTestViewModel.swift */; };
 		7626B00593935C8693780CBD /* CommunicationOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1881B096EF325B28E5918F1 /* CommunicationOnboarding.swift */; };
@@ -70,6 +73,7 @@
 		BF85BD645ADB501CD0EF80EF /* TranscriptStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D772DE9A2FFC9A9BBD3BDECF /* TranscriptStoreTests.swift */; };
 		C486ED5CA3C5430A4C336AD2 /* AgoraService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31AB7D6C686E6E942306CFAC /* AgoraService.swift */; };
 		C6240EDAFF57E62CF9803A4A /* CallHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1774E45BB6F919778639273D /* CallHistoryTests.swift */; };
+		CC9584403543D44455E1283C /* PersonalVoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E19F3F18AD365C9D408D430E /* PersonalVoiceSettingsView.swift */; };
 		CEF88A69A33A2D23485CAD2F /* ContactCallAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25431AC65DF79A1C75667B65 /* ContactCallAvatar.swift */; };
 		D186F490FF72EAC6602876B8 /* CallsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2C52955F566DDDD9F9574 /* CallsView.swift */; };
 		D5C343315F2B20FFA01D2242 /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 281C6ADD452B20E0BEDAD7F3 /* AuthService.swift */; };
@@ -78,6 +82,7 @@
 		DA51C9E3932BBC2EC7C7A7FD /* AgoraRtmService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07988FFEB54BDEFA397F4D8C /* AgoraRtmService.swift */; };
 		DAC98A5CDC9FFB5DE1A74B1E /* CallDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D0874948F553A2710A8A97C /* CallDetailView.swift */; };
 		DD3F3103271DF405AAA47304 /* NewContactView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A821AC9A8FD78892051259DC /* NewContactView.swift */; };
+		DEBDE78A772EB79B23EABED0 /* PersonalVoiceWriteSpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8191890031A3F70330E8FBD4 /* PersonalVoiceWriteSpike.swift */; };
 		E2CF782BA5577BA62E4F65C1 /* MyProfileContactDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 515CC2919E9714AA663CA2DD /* MyProfileContactDetailView.swift */; };
 		E3C0591810E057921EA76EA9 /* ContactRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 669B21ADE5FD48781EDF7621 /* ContactRow.swift */; };
 		E582C6A4ABBADF694C79DAAB /* TTSSinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A8695F9EA75CE2E588C445E /* TTSSinks.swift */; };
@@ -155,7 +160,9 @@
 		7BEC00628DE06960AD8CF605 /* Repositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repositories.swift; sourceTree = "<group>"; };
 		7CF317E16850A01A8CD1E324 /* AppStores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStores.swift; sourceTree = "<group>"; };
 		7E5947D7A8A869F3188F65DB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8191890031A3F70330E8FBD4 /* PersonalVoiceWriteSpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalVoiceWriteSpike.swift; sourceTree = "<group>"; };
 		83478A85A0749EDD857216B2 /* RootStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootStateTests.swift; sourceTree = "<group>"; };
+		8E7D2593C508D01E81585834 /* PersonalVoiceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalVoiceService.swift; sourceTree = "<group>"; };
 		9E135B21EC67195408835199 /* KeypadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeypadView.swift; sourceTree = "<group>"; };
 		A591B9ABAEF6F136FCC8C359 /* AppDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDatabase.swift; sourceTree = "<group>"; };
 		A758B95CF3B977C31AEC8B7F /* SpeechVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechVoice.swift; sourceTree = "<group>"; };
@@ -165,6 +172,7 @@
 		AB5C1E7A51600421941EF547 /* MicDuckCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicDuckCoordinator.swift; sourceTree = "<group>"; };
 		ABD409511F7EEF95E873BC14 /* TranscriptSegment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptSegment.swift; sourceTree = "<group>"; };
 		ADD19DCCCB9F66941D70D7EC /* CaptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptionService.swift; sourceTree = "<group>"; };
+		AEB5E4D499116C02D4C2F23F /* SpeechManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechManager.swift; sourceTree = "<group>"; };
 		B2C2226E0B78D587E67FF781 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
 		B3AD47284AC9D9A2F9F44F05 /* CallEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallEngine.swift; sourceTree = "<group>"; };
 		BAD942A8FE8B181666ED41D7 /* ProfileSettingsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSettingsComponents.swift; sourceTree = "<group>"; };
@@ -178,11 +186,13 @@
 		D8E06ED8D0B21D1059B6BDBB /* AppCallCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCallCoordinator.swift; sourceTree = "<group>"; };
 		DC59DA8059E8508C83220214 /* CallState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallState.swift; sourceTree = "<group>"; };
 		DEE9779B45FC6F017491DAA3 /* CallKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallKitManager.swift; sourceTree = "<group>"; };
+		E19F3F18AD365C9D408D430E /* PersonalVoiceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalVoiceSettingsView.swift; sourceTree = "<group>"; };
 		E6AABDEE63A4EC314D69C223 /* CircleActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircleActionButton.swift; sourceTree = "<group>"; };
 		E9822D42B5D927D615F1E997 /* ContactDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactDetailView.swift; sourceTree = "<group>"; };
 		EE355F1DD38090B173227221 /* PersistenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceTests.swift; sourceTree = "<group>"; };
 		EF0CEED06418978AD72D2170 /* PhoneNumberTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNumberTests.swift; sourceTree = "<group>"; };
 		F1881B096EF325B28E5918F1 /* CommunicationOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunicationOnboarding.swift; sourceTree = "<group>"; };
+		F775D852D2F78308DA9D2AED /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; path = Localizable.strings; sourceTree = "<group>"; };
 		FEE1A234A8C1C27C0A26C0D5 /* RecentCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentCall.swift; sourceTree = "<group>"; };
 		FF1243C1DC0A82DD3ABE8225 /* TypeAndSpeakController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypeAndSpeakController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -273,6 +283,7 @@
 			children = (
 				62556641EDD8B8B0FF67045E /* Assets.xcassets */,
 				7E5947D7A8A869F3188F65DB /* Info.plist */,
+				F775D852D2F78308DA9D2AED /* Localizable.strings */,
 				C805B04CAB64509AD317B443 /* Secrets.swift */,
 				DFED286C77DF8FB012F679FA /* App */,
 				ED6E54094DE1B4C0CD59620F /* Auth */,
@@ -338,6 +349,7 @@
 			children = (
 				294D98A2CD024ABCA15184E0 /* EngineTestView.swift */,
 				22E69C474345DAED97291DF4 /* EngineTestViewModel.swift */,
+				8191890031A3F70330E8FBD4 /* PersonalVoiceWriteSpike.swift */,
 			);
 			path = DevTools;
 			sourceTree = "<group>";
@@ -358,6 +370,7 @@
 		869D3DEA5A8B1041DB339F5C /* Profile */ = {
 			isa = PBXGroup;
 			children = (
+				E19F3F18AD365C9D408D430E /* PersonalVoiceSettingsView.swift */,
 				BAD942A8FE8B181666ED41D7 /* ProfileSettingsComponents.swift */,
 				D60CCBC6E7115D0411BC5603 /* ProfileView.swift */,
 			);
@@ -396,7 +409,9 @@
 				DEE9779B45FC6F017491DAA3 /* CallKitManager.swift */,
 				ADD19DCCCB9F66941D70D7EC /* CaptionService.swift */,
 				AB5C1E7A51600421941EF547 /* MicDuckCoordinator.swift */,
+				8E7D2593C508D01E81585834 /* PersonalVoiceService.swift */,
 				3FFF09C4199FD11F3E84BC1B /* PushKitManager.swift */,
+				AEB5E4D499116C02D4C2F23F /* SpeechManager.swift */,
 				A758B95CF3B977C31AEC8B7F /* SpeechVoice.swift */,
 				58924395270549974C32173B /* TTSService.swift */,
 				7A8695F9EA75CE2E588C445E /* TTSSinks.swift */,
@@ -550,6 +565,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				12BDAD9FFF882D938885A5DF /* Assets.xcassets in Resources */,
+				702E72EBA3D8EF655F857AED /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -622,6 +638,9 @@
 				3DD2A6ADC8ED5DBFA23F6A8A /* MicDuckCoordinator.swift in Sources */,
 				E2CF782BA5577BA62E4F65C1 /* MyProfileContactDetailView.swift in Sources */,
 				DD3F3103271DF405AAA47304 /* NewContactView.swift in Sources */,
+				3E1D95735839DB6595C35455 /* PersonalVoiceService.swift in Sources */,
+				CC9584403543D44455E1283C /* PersonalVoiceSettingsView.swift in Sources */,
+				DEBDE78A772EB79B23EABED0 /* PersonalVoiceWriteSpike.swift in Sources */,
 				7E5F582EB6BFFC531B2EDE71 /* PhoneNumber.swift in Sources */,
 				3B03F4B30EB02A22B3D73644 /* ProfileAvatar.swift in Sources */,
 				9DC3023FDFBEBFECFB123E2F /* ProfileContactCard.swift in Sources */,
@@ -636,6 +655,7 @@
 				37A8FF046C123B02ABDC0D73 /* RootView.swift in Sources */,
 				9B72C1985B23112D94E4EC7E /* RoundIconButton.swift in Sources */,
 				5CC783C9D45B08E2183D592D /* Secrets.swift in Sources */,
+				1769C7B8EEA8CFDA0035D091 /* SpeechManager.swift in Sources */,
 				4E627AA8CF3131EF8C91A9C1 /* SpeechVoice.swift in Sources */,
 				76EACFCAC699A985ADAA8D8F /* TTSService.swift in Sources */,
 				E582C6A4ABBADF694C79DAAB /* TTSSinks.swift in Sources */,

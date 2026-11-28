@@ -94,7 +94,7 @@ struct ProfileView: View {
                         }
 
                         SettingsSection(title: "Communication", icon: "phone.bubble") {
-                            SettingsRow(title: "My Voice", value: "Voice 1 : Female")
+                            PersonalVoiceSettingsView()
                             CallModeRow(mode: callMode) {
                                 isShowingCallModePicker = true
                             }

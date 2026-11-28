@@ -144,6 +144,16 @@ final class TTSService: NSObject, ObservableObject {
         teardownActive()
     }
 
+    /// Pauses speech without resetting the utterance state.
+    func pause() {
+        synthesizer.pauseSpeaking(at: .immediate)
+    }
+
+    /// Continues paused speech.
+    func continueSpeaking() {
+        synthesizer.continueSpeaking()
+    }
+
     /// Current cumulative stats (thread-safe snapshot).
     func snapshotStats() -> TTSStats {
         stateLock.withLock { $0.stats }

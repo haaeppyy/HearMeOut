@@ -42,6 +42,7 @@ targets:
           - UIInterfaceOrientationPortrait
         NSMicrophoneUsageDescription: HearMeOut uses the microphone to transmit your voice during calls and to enable live captions.
         NSSpeechRecognitionUsageDescription: HearMeOut uses speech recognition to turn what the other person says during a call into live text captions, and to synthesize what you type aloud.
+        NSPersonalVoiceUsageDescription: HearMeOut uses your Personal Voice to speak text aloud in your own voice. Your voice data never leaves your device.
         UIBackgroundModes:
           - voip
           - audio
