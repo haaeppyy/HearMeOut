@@ -37,6 +37,8 @@ struct RecentCallsList: View {
                             .background(Color.blue.opacity(0.12), in: Circle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(call.phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(call.phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.35 : 1)
                 }
                 .padding(.horizontal, 16)
                 .frame(width: 342, height: 75)

@@ -64,6 +64,10 @@ final class AppCallCoordinator: ObservableObject {
             self?.handleCallStoppedRinging(callId: callId.uuidString)
         }
 
+        incomingCallListener.onOutgoingCallUpdated = { [weak self] callId, status in
+            self?.activeCallViewModel?.handleRemoteCallStatus(status, callId: callId.uuidString)
+        }
+
         pushKit.onIncomingCallReceived = { [weak self] callId in
             self?.registerIncomingCall(callId) ?? false
         }
@@ -183,8 +187,10 @@ final class AppCallCoordinator: ObservableObject {
     /// or it was answered somewhere else. Take the ringing UI down instead
     /// of leaving it up for a call that is already over.
     private func handleCallStoppedRinging(callId: String) {
-        guard pendingIncomingCall?.id == callId else { return }
-        pendingIncomingCall = nil
+        if pendingIncomingCall?.id == callId {
+            pendingIncomingCall = nil
+        }
+        pushKit.handleCallStoppedRinging(callId: callId)
     }
 
     private func registerIncomingCall(_ callId: String) -> Bool {

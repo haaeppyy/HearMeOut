@@ -145,6 +145,13 @@ final class ContactsStore: ObservableObject {
     }
 }
 
-enum ContactsStoreError: Error {
+enum ContactsStoreError: LocalizedError {
     case missingRemoteUserID
+
+    var errorDescription: String? {
+        switch self {
+        case .missingRemoteUserID:
+            return "This contact is not linked to a HearMeOut account."
+        }
+    }
 }

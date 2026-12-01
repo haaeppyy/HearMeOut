@@ -105,9 +105,6 @@ struct ContactDetailView: View {
                     deleteContact: { delete(contact) },
                     blockContact: {
                         blockUser(contact)
-                        var revised = contact
-                        revised.isBlocked = true
-                        update(revised)
                         isEditing = false
                     }
                 )

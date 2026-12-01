@@ -56,6 +56,7 @@ protocol CallEngine: AnyObject {
 
     func start(target: CallTarget) async throws
     func end()
+    func stopForRemoteEnd()
     func toggleMute()
     func toggleSpeaker()
 

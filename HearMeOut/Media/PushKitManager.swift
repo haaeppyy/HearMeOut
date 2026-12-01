@@ -71,6 +71,12 @@ final class PushKitManager: NSObject {
         pendingCalls.removeValue(forKey: uuid)
     }
 
+    func handleCallStoppedRinging(callId: String) {
+        guard let uuid = UUID(uuidString: callId), pendingCalls[uuid] != nil else { return }
+        callKit.reportRemoteEnded(uuid: uuid)
+        pendingCalls.removeValue(forKey: uuid)
+    }
+
     /// Call once at app launch (or after sign-in) to start receiving VoIP
     /// pushes.
     func register() {
@@ -116,7 +122,12 @@ final class PushKitManager: NSObject {
             callerPhone: callerPhone
         )
         callKit.reportIncomingCall(uuid: uuid, callerName: callerName) { [weak self] error in
-            if error != nil { self?.pendingCalls.removeValue(forKey: uuid) }
+            if let error {
+                let nsError = error as NSError
+                if nsError.code != CXErrorCodeIncomingCallError.callUUIDAlreadyExists.rawValue {
+                    self?.pendingCalls.removeValue(forKey: uuid)
+                }
+            }
             completion?(error)
         }
     }
@@ -165,10 +176,7 @@ extension PushKitManager: PKPushRegistryDelegate {
 
         let callerName = payload.dictionaryPayload["callerName"] as? String ?? "HearMeOut user"
         let callerPhone = payload.dictionaryPayload["callerPhone"] as? String
-        guard onIncomingCallReceived?(callId) ?? true else {
-            completion()
-            return
-        }
+        _ = onIncomingCallReceived?(callId)
         receiveIncomingCall(
             callId: callId,
             callerId: callerId,

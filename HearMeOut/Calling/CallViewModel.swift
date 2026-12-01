@@ -168,6 +168,24 @@ final class CallViewModel: ObservableObject, Identifiable {
         finish(outcome: connectedAt == nil ? .cancelled : .completed)
     }
 
+    /// Applies a server-side state transition received while the caller is
+    /// still waiting for the callee. The server already recorded the end, so
+    /// do not send a second call-end mutation from this device.
+    func handleRemoteCallStatus(_ status: String, callId: String) {
+        guard direction == .outgoing, (self.callId ?? engine?.callId) == callId,
+              connectedAt == nil, callState != .ended else { return }
+        let outcome: CallOutcome
+        switch status {
+        case "declined": outcome = .declined
+        case "missed": outcome = .missed
+        case "ended": outcome = .completed
+        default: return
+        }
+        engine?.stopForRemoteEnd()
+        callState = .ended
+        finish(outcome: outcome)
+    }
+
     /// Answers an incoming call — called by `AppCallCoordinator` once the
     /// user answers from the native CallKit UI. Skips straight to
     /// `VoIPCallEngine.answerIncoming`, bypassing `startCall`'s

@@ -53,6 +53,8 @@ struct CallDetailView: View {
 
                     HStack(spacing: 72) {
                         detailAction(symbol: "phone", title: "Call", action: redialCall)
+                            .disabled(call.phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .opacity(call.phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.35 : 1)
                         if contact != nil {
                             detailAction(symbol: "person.crop.circle", title: "Contact Card") {
                                 isShowingContactCard = true
@@ -67,6 +69,13 @@ struct CallDetailView: View {
 
                     callSummaryCard
                         .padding(.top, 24)
+
+                    if call.phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("No number saved for this call")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 10)
+                    }
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Call History")

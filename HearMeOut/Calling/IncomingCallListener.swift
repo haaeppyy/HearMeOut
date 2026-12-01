@@ -35,11 +35,24 @@ final class IncomingCallListener {
         var isRinging: Bool { status == "ringing" }
     }
 
+    private struct OutgoingCallUpdate: Decodable {
+        let id: UUID
+        let status: String
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case status
+        }
+    }
+
     /// A call has started ringing.
     var onIncomingCall: ((IncomingCall) -> Void)?
 
     /// A call that was ringing is no longer ringing.
     var onCallStoppedRinging: ((UUID) -> Void)?
+
+    /// A caller's own call row changed state on the server.
+    var onOutgoingCallUpdated: ((UUID, String) -> Void)?
 
     private let client: SupabaseClient
     private var channel: RealtimeChannelV2?
@@ -71,6 +84,12 @@ final class IncomingCallListener {
             table: "calls",
             filter: .eq("callee_id", value: userID)
         )
+        let callerUpdates = channel.postgresChange(
+            UpdateAction.self,
+            schema: "public",
+            table: "calls",
+            filter: .eq("caller_id", value: userID)
+        )
         self.channel = channel
 
         listenerTask = Task { [weak self] in
@@ -92,6 +111,12 @@ final class IncomingCallListener {
                         for await update in updates {
                             guard let call = try? Self.decode(update) else { continue }
                             self?.handleUpdate(call)
+                        }
+                    }
+                    group.addTask { @MainActor [weak self] in
+                        for await update in callerUpdates {
+                            guard let call = try? Self.decodeCallerUpdate(update) else { continue }
+                            self?.onOutgoingCallUpdated?(call.id, call.status)
                         }
                     }
                 }
@@ -152,5 +177,11 @@ final class IncomingCallListener {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try update.decodeRecord(as: IncomingCall.self, decoder: decoder)
+    }
+
+    nonisolated private static func decodeCallerUpdate(_ update: UpdateAction) throws -> OutgoingCallUpdate {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try update.decodeRecord(as: OutgoingCallUpdate.self, decoder: decoder)
     }
 }

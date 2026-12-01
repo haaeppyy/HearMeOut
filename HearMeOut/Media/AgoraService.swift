@@ -224,6 +224,7 @@ final class AgoraService: NSObject {
     /// Idempotent engine configuration shared between call and TTS paths.
     /// Call once before the first join.
     func prepare() {
+        guard audioTrackID < 0 else { return }
         engine.enableAudio()
         // Custom audio track used to inject TTS into the outgoing stream.
         if audioTrackID < 0 {
@@ -236,6 +237,12 @@ final class AgoraService: NSObject {
             print("[Agora] custom audio track created: id=\(audioTrackID)")
         }
         setPlaybackCaptionsEnabled(false)
+    }
+
+    /// CallKit owns activation of the shared AVAudioSession. Agora only needs
+    /// to enable its audio engine after that activation callback.
+    func activateAudio() {
+        engine.enableAudio()
     }
 
     // MARK: - Teardown

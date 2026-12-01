@@ -44,7 +44,7 @@ final class VoIPCallEngine: CallEngine {
         self.typeAndSpeak = TypeAndSpeakController(sink: AgoraPushSink(agora: agora, duckCoordinator: duckCoordinator))
         self.textChannel = AgoraDataStreamTextChannel(agora: agora)
         callKit.onAudioSessionActivated = { [weak agora] _ in
-            agora?.prepare()
+            agora?.activateAudio()
         }
 
         // Best-effort caption feed. Deliberately not gated on RTM delivery
@@ -123,6 +123,7 @@ final class VoIPCallEngine: CallEngine {
     }
 
     private func joinAgoraAndRTM(agoraChannel: String, rtcToken: String, rtmToken: String, uid: UInt) async throws {
+        agora.prepare()
         agora.setPlaybackCaptionsEnabled(true)
         agora.joinChannel(channelName: agoraChannel, token: rtcToken, uid: uid)
         // The text stream rides the same connection, so it only needs
@@ -141,6 +142,10 @@ final class VoIPCallEngine: CallEngine {
 
     func end() {
         finish(notifyBackend: true)
+    }
+
+    func stopForRemoteEnd() {
+        finish(notifyBackend: false)
     }
 
     private func finish(notifyBackend: Bool) {

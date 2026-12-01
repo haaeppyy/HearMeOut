@@ -125,6 +125,13 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         activeCallUUID = nil
     }
 
+    func reportRemoteEnded(uuid: UUID) {
+        guard activeCallUUID == uuid else { return }
+        provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
+        activeCallUUID = nil
+        outgoingCallUUID = nil
+    }
+
     // MARK: - Incoming call control (called by PushKitManager)
 
     /// Reports an incoming call to CallKit, showing the native incoming-call
@@ -132,7 +139,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// PushKit's own completion handler from inside it, per Apple's
     /// requirement that `reportNewIncomingCall` be answered promptly.
     func reportIncomingCall(uuid: UUID, callerName: String, completion: @escaping (Error?) -> Void) {
-        guard activeCallUUID == nil else {
+        guard activeCallUUID == nil || activeCallUUID == uuid else {
             completion(NSError(domain: "CallKitManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Another call is already active"]))
             return
         }

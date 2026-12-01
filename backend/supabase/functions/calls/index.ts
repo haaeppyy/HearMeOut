@@ -8,7 +8,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { RtcTokenBuilder, RtmTokenBuilder } from "https://esm.sh/agora-access-token@2.0.0";
+import { RtcTokenBuilder, RtmTokenBuilder } from "https://esm.sh/agora-access-token@2.0.4";
 import { sendVoipPush } from "../_shared/push.ts";
 
 const AGORA_APP_ID = Deno.env.get("AGORA_APP_ID")!;

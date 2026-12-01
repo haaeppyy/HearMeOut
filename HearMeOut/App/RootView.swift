@@ -1,4 +1,6 @@
 import SwiftUI
+import AVFoundation
+import UIKit
 
 /// What the app is showing right now.
 enum RootState: Equatable {
@@ -49,6 +51,7 @@ struct RootView: View {
     @EnvironmentObject private var stores: AppStores
     @EnvironmentObject private var profileStore: ProfileStore
     @EnvironmentObject private var callCoordinator: AppCallCoordinator
+    @State private var micPermissionDenied = false
 
     var body: some View {
         ZStack {
@@ -71,12 +74,24 @@ struct RootView: View {
         }
         .task(id: auth.userID) {
             guard let userID = auth.userID else { return }
+            if !(await AVAudioApplication.requestRecordPermission()) {
+                micPermissionDenied = true
+            }
             // Fetching the profile is what decides whether this account
             // still has to go through onboarding.
             await stores.loadProfile(for: userID.uuidString)
             // And the history picks up anything that happened while the app
             // was closed.
             await stores.syncHistory()
+        }
+        .alert("Microphone Access Needed", isPresented: $micPermissionDenied) {
+            Button("Open Settings") {
+                guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                UIApplication.shared.open(url)
+            }
+            Button("Not Now", role: .cancel) { }
+        } message: {
+            Text("HearMeOut needs microphone access to place and receive calls.")
         }
     }
 

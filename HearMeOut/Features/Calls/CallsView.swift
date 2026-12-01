@@ -28,6 +28,7 @@ struct CallsView: View {
     @State private var selectedRecentCall: RecentCall?
     @State private var inviteTarget: InviteTarget?
     @State private var callErrorMessage: String?
+    @State private var blockErrorMessage: String?
 
     private var savedContacts: [Contact] { contactsStore.contacts }
     private var recentCalls: [RecentCall] { callHistoryStore.calls }
@@ -54,8 +55,13 @@ struct CallsView: View {
                         onDelete: { contactsStore.delete($0) },
                         onCall: { contact in startCall(to: contact.name, contact: contact) },
                         onBlock: { contact in
-                            guard let remoteUserID = contact.remoteUserID else { return }
-                            Task { try? await callCoordinator.signaling.blockUser(blockedId: remoteUserID) }
+                            Task {
+                                do {
+                                    try await contactsStore.block(contact)
+                                } catch {
+                                    blockErrorMessage = error.localizedDescription
+                                }
+                            }
                         }
                     )
                     .frame(maxHeight: .infinity)
@@ -171,6 +177,14 @@ struct CallsView: View {
             Button("OK", role: .cancel) { callErrorMessage = nil }
         } message: {
             Text(callErrorMessage ?? "")
+        }
+        .alert("Couldn't block contact", isPresented: Binding(
+            get: { blockErrorMessage != nil },
+            set: { if !$0 { blockErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { blockErrorMessage = nil }
+        } message: {
+            Text(blockErrorMessage ?? "")
         }
     }
 
