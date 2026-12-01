@@ -87,7 +87,7 @@ struct CallDetailView: View {
 
             if isAddingContact {
                 NewContactView(
-                    initialPhoneNumber: contact?.phoneNumber ?? call.contactName,
+                    initialPhoneNumber: contact?.phoneNumber ?? call.phoneNumber,
                     cancel: { isAddingContact = false },
                     save: { newContact in
                         saveContact(newContact)

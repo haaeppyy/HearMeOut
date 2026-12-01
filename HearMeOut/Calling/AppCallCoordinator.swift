@@ -82,9 +82,9 @@ final class AppCallCoordinator: ObservableObject {
         // reset whichever CallViewModel is active (if any — an answered
         // call has one, a declined-before-answering call doesn't), and
         // tell the backend the call ended if it was never answered.
-        callKit.onCallEndedByCallKit = { [weak self] in
+        callKit.onCallEndedByCallKit = { [weak self] uuid in
             self?.activeCallViewModel?.endCall()
-            self?.pushKit.handleCallEnded()
+            self?.pushKit.handleCallEnded(uuid: uuid)
         }
     }
 

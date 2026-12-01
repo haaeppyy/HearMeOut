@@ -165,7 +165,7 @@ final class CallHistoryStore: ObservableObject {
             date: entry.startedAt ?? existing?.date ?? Date(),
             duration: duration,
             direction: entry.direction,
-            status: entry.status,
+            status: entry.status == .failed ? (existing?.status ?? entry.status) : entry.status,
             callSessionID: entry.callId,
             remoteUserID: entry.otherPartyId,
             connectedAt: entry.connectedAt ?? existing?.connectedAt,

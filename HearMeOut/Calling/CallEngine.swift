@@ -21,6 +21,7 @@ enum CallEngineEvent {
     case connecting
     case ringing
     case connected
+    case reconnecting
     case remoteJoined(UInt)
     case ended
     case failed(String)

@@ -1,6 +1,8 @@
 import AVFoundation
 import Foundation
 
+#if DEBUG
+
 /// Phase 4 spike: determines whether `AVSpeechSynthesizer.write(_:toBufferCallback:)`
 /// delivers real (non-empty) PCM buffers for a Personal Voice utterance.
 ///
@@ -74,6 +76,7 @@ actor PersonalVoiceWriteSpike {
         """
     }
 }
+#endif
 
 private final class SpikeDelegate: NSObject, AVSpeechSynthesizerDelegate {
     let onFinish: () -> Void

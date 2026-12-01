@@ -258,7 +258,9 @@ extension AgoraService: AgoraRtcEngineDelegate {
 
     func rtcEngine(_ engine: AgoraRtcEngineKit, didOccurError errorCode: AgoraErrorCode) {
         print("[Agora] didOccurError: \(errorCode.rawValue)")
-        eventSubject.send(.connectionStateChanged(state: .failed, reason: .reasonInterrupted))
+        if errorCode.rawValue == 109 || errorCode.rawValue == 110 {
+            eventSubject.send(.connectionStateChanged(state: .failed, reason: .reasonInterrupted))
+        }
     }
 
     func rtcEngine(_ engine: AgoraRtcEngineKit, didJoinedOfUid uid: UInt, elapsed: Int) {

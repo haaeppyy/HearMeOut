@@ -8,7 +8,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { RtcTokenBuilder, RtmTokenBuilder } from "https://esm.sh/agora-access-token@2";
+import { RtcTokenBuilder, RtmTokenBuilder } from "https://esm.sh/agora-access-token@2.0.0";
 import { sendVoipPush } from "../_shared/push.ts";
 
 const AGORA_APP_ID = Deno.env.get("AGORA_APP_ID")!;
@@ -41,7 +41,13 @@ serve(async (req) => {
   }
   const user = userData.user;
 
-  const { calleeId }: CreateCallRequest = await req.json();
+  let body: CreateCallRequest;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
+  }
+  const { calleeId } = body;
   if (!calleeId || typeof calleeId !== "string") {
     return new Response(JSON.stringify({ error: "calleeId required" }), { status: 400 });
   }

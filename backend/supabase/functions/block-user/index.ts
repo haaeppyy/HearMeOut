@@ -29,7 +29,13 @@ serve(async (req) => {
   }
   const blocker = userData.user;
 
-  const { blockedId }: { blockedId: string } = await req.json();
+  let body: { blockedId?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
+  }
+  const { blockedId } = body;
   if (!blockedId || typeof blockedId !== "string") {
     return new Response(JSON.stringify({ error: "blockedId required" }), { status: 400 });
   }

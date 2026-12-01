@@ -1,5 +1,7 @@
 import SwiftUI
 
+#if DEBUG
+
 /// Standalone harness for validating the two speech engines without a call:
 /// - STT: microphone → `CaptionService` → live transcript.
 /// - TTS: text → the exact synthesis/conversion pipeline used in-call, played
@@ -198,9 +200,9 @@ struct EngineTestView: View {
         }
     }
 }
-
 #Preview {
     NavigationStack {
         EngineTestView()
     }
 }
+#endif

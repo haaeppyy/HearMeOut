@@ -28,7 +28,13 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
-  const { pushToken } = await req.json();
+  let body: { pushToken?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
+  }
+  const { pushToken } = body;
   if (!pushToken || typeof pushToken !== "string" || pushToken.length < 16) {
     return new Response(JSON.stringify({ error: "Valid pushToken required" }), { status: 400 });
   }

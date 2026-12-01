@@ -41,9 +41,15 @@ final class PushKitManager: NSObject {
         super.init()
 
         registry.delegate = self
-        callKit.onAnswerCall = { [weak self] uuid in
-            guard let self, let pending = self.pendingCalls[uuid] else { return }
+        callKit.onAnswerCall = { [weak self] uuid, fail in
+            guard let self, let pending = self.pendingCalls[uuid] else {
+                print("[PushKit] Answer requested for unknown pending call \(uuid)")
+                fail()
+                return false
+            }
+            self.pendingCalls.removeValue(forKey: uuid)
             self.onIncomingCallAnswered?(pending.callId, pending.callerId, pending.callerName, pending.callerPhone)
+            return true
         }
         // Deliberately NOT wiring callKit.onCallEndedByCallKit here — it's
         // a single closure property, and CallViewModel/AppCallCoordinator
@@ -59,9 +65,9 @@ final class PushKitManager: NSObject {
     /// out) has no `CallViewModel`/engine tracking it at all — only this
     /// class's `pendingCalls` knows it exists, so only this class can tell
     /// the backend it ended.
-    func handleCallEnded() {
-        guard let uuid = callKit.activeCallUUID, let pending = pendingCalls[uuid] else { return }
-        Task { try? await signaling.endCall(callId: pending.callId) }
+    func handleCallEnded(uuid: UUID) {
+        guard let pending = pendingCalls[uuid] else { return }
+        Task { try? await signaling.endCall(callId: pending.callId, outcome: .declined) }
         pendingCalls.removeValue(forKey: uuid)
     }
 
@@ -99,7 +105,10 @@ final class PushKitManager: NSObject {
         callerPhone: String? = nil,
         completion: ((Error?) -> Void)? = nil
     ) {
-        let uuid = UUID()
+        guard let uuid = UUID(uuidString: callId) else {
+            completion?(NSError(domain: "PushKitManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid call ID"]))
+            return
+        }
         pendingCalls[uuid] = PendingIncomingCall(
             callId: callId,
             callerId: callerId,

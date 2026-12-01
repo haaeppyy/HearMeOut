@@ -48,12 +48,10 @@ final class AuthService: ObservableObject {
     }
 
     func accessToken() async throws -> String {
-        // Supabase persists and refreshes the authenticated session as needed.
-        // Do not force a refresh for every signaling request: during a call
-        // that creates needless network traffic and can race concurrent joins.
-        if let session { return session.accessToken }
-        let restoredSession = try await client.auth.session
-        session = restoredSession
-        return restoredSession.accessToken
+        let currentSession = try await client.auth.session
+        if session?.accessToken != currentSession.accessToken {
+            session = currentSession
+        }
+        return currentSession.accessToken
     }
 }

@@ -87,6 +87,7 @@ final class CallViewModel: ObservableObject, Identifiable {
     /// Guards against emitting the summary twice — the engine's end event and
     /// the user's own "hang up" can both arrive for the same call.
     private var hasFinished = false
+    private var ringTimeoutTask: Task<Void, Never>?
 
     /// Dependency-injected initializer for testing or when the full stack
     /// is assembled externally.
@@ -130,9 +131,22 @@ final class CallViewModel: ObservableObject, Identifiable {
         connectedAt = nil
         hasFinished = false
         callState = .connecting
-        AVAudioApplication.requestRecordPermission { _ in }
-
+        ringTimeoutTask?.cancel()
+        ringTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 45_000_000_000)
+            guard !Task.isCancelled, let self, self.direction == .outgoing,
+                  self.connectedAt == nil, self.callState != .ended else { return }
+            self.engine?.end()
+            self.callState = .ended
+            self.finish(outcome: .cancelled)
+        }
         Task {
+            guard await AVAudioApplication.requestRecordPermission() else {
+                errorMessage = "Microphone access is required for calls."
+                callState = .failed(errorMessage!)
+                finish(outcome: .failed)
+                return
+            }
             do {
                 try await engine.start(target: target)
             } catch {
@@ -172,9 +186,13 @@ final class CallViewModel: ObservableObject, Identifiable {
         hasFinished = false
         direction = .incoming
         callState = .connecting
-        AVAudioApplication.requestRecordPermission { _ in }
-
         Task {
+            guard await AVAudioApplication.requestRecordPermission() else {
+                errorMessage = "Microphone access is required for calls."
+                callState = .failed(errorMessage!)
+                finish(outcome: .failed)
+                return
+            }
             do {
                 try await engine.answerIncoming(callId: callId)
             } catch {
@@ -294,6 +312,8 @@ final class CallViewModel: ObservableObject, Identifiable {
                     self.callState = .ringing
                 case .connected:
                     self.markConnected()
+                case .reconnecting:
+                    self.callState = .reconnecting
                 case .remoteJoined(let uid):
                     self.remoteUid = uid
                     self.markConnected()
@@ -329,6 +349,7 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     /// Emits the summary for this call, once.
     private func finish(outcome: CallOutcome) {
+        ringTimeoutTask?.cancel()
         guard !hasFinished else { return }
         hasFinished = true
         let now = Date()

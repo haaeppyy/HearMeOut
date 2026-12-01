@@ -181,7 +181,7 @@ final class CallSignalingClient {
                 otherPartyId: otherParty?["id"] as? String ?? entry["otherPartyId"] as? String,
                 otherPartyPhone: otherParty?["phone"] as? String,
                 otherPartyDisplayName: otherParty?["displayName"] as? String,
-                status: CallOutcome(rawValue: entry["status"] as? String ?? "") ?? .failed,
+                status: Self.outcome(entry["status"] as? String),
                 startedAt: Self.date(entry["startedAt"]),
                 connectedAt: Self.date(entry["connectedAt"]),
                 endedAt: Self.date(entry["endedAt"])
@@ -201,6 +201,16 @@ final class CallSignalingClient {
         if let date = formatter.date(from: text) { return date }
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: text)
+    }
+
+    private static func outcome(_ value: String?) -> CallOutcome {
+        switch value {
+        case "ended": return .completed
+        case "missed": return .missed
+        case "declined": return .declined
+        case "cancelled": return .cancelled
+        default: return .failed
+        }
     }
 
     /// Registers this device's APNs VoIP push token — call from

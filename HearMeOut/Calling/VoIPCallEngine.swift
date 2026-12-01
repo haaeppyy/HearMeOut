@@ -43,6 +43,9 @@ final class VoIPCallEngine: CallEngine {
         self.duckCoordinator = MicDuckCoordinator(agora: agora)
         self.typeAndSpeak = TypeAndSpeakController(sink: AgoraPushSink(agora: agora, duckCoordinator: duckCoordinator))
         self.textChannel = AgoraDataStreamTextChannel(agora: agora)
+        callKit.onAudioSessionActivated = { [weak agora] _ in
+            agora?.prepare()
+        }
 
         // Best-effort caption feed. Deliberately not gated on RTM delivery
         // succeeding — if it fails, `onError` just logs; the audio already
@@ -76,7 +79,7 @@ final class VoIPCallEngine: CallEngine {
             try? await signaling.endCall(callId: call.callId)
             return
         }
-        callKit.startCall(displayName: target.displayName)
+        callKit.startCall(callId: call.callId, displayName: target.displayName)
         callKit.onTeardownMedia = { [weak self] in
             self?.agora.leaveChannel()
         }
@@ -120,7 +123,6 @@ final class VoIPCallEngine: CallEngine {
     }
 
     private func joinAgoraAndRTM(agoraChannel: String, rtcToken: String, rtmToken: String, uid: UInt) async throws {
-        agora.prepare()
         agora.setPlaybackCaptionsEnabled(true)
         agora.joinChannel(channelName: agoraChannel, token: rtcToken, uid: uid)
         // The text stream rides the same connection, so it only needs
@@ -172,13 +174,15 @@ final class VoIPCallEngine: CallEngine {
         switch event {
         case .didJoinChannel:
             callKit.reportConnected()
-            eventSubject.send(.ringing)
+            eventSubject.send(.connecting)
         case .remoteUserJoined(let uid):
             eventSubject.send(.remoteJoined(uid))
         case .remoteUserOffline:
             finish(notifyBackend: true)
         case .connectionStateChanged(let state, let reason):
-            if state == .failed {
+            if state == .reconnecting {
+                eventSubject.send(.reconnecting)
+            } else if state == .failed {
                 fail("Agora connection failed (reason \(reason.rawValue)).")
             }
         case .didLeaveChannel:

@@ -22,6 +22,7 @@ struct HearMeOutApp: App {
             signaling: signaling,
             callHistory: stores.callHistory
         )
+        coordinator.start()
         _stores = StateObject(wrappedValue: stores)
         _callCoordinator = StateObject(wrappedValue: coordinator)
         _router = StateObject(wrappedValue: CallRouter(
@@ -48,7 +49,6 @@ struct HearMeOutApp: App {
                     // has to happen here, not inside CallViewModel, or an
                     // incoming call while the user is anywhere else in the app
                     // would never be caught at all.
-                    callCoordinator.start()
                     if auth.userID != nil {
                         callCoordinator.didAuthenticate()
                     }

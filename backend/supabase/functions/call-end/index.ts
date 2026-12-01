@@ -25,7 +25,13 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
-  const { callId, outcome } = await req.json();
+  let body: { callId?: string; outcome?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
+  }
+  const { callId, outcome } = body;
   if (!callId) {
     return new Response(JSON.stringify({ error: "callId required" }), { status: 400 });
   }

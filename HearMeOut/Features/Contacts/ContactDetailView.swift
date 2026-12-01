@@ -8,6 +8,7 @@ struct ContactDetailView: View {
     let update: (Contact) -> Void
     let delete: (Contact) -> Void
     let startAudioCall: (Contact) -> Void
+    let blockUser: (Contact) -> Void
     @State private var isEditing = false
 
     private var additionalDetailRows: [(label: String, value: String)] {
@@ -103,6 +104,7 @@ struct ContactDetailView: View {
                     save: { update($0); isEditing = false },
                     deleteContact: { delete(contact) },
                     blockContact: {
+                        blockUser(contact)
                         var revised = contact
                         revised.isBlocked = true
                         update(revised)

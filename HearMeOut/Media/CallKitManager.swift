@@ -46,7 +46,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
 
     /// Invoked when CallKit asks us to tear the call down (user ended it from the
     /// CallKit in-call UI, provider reset, etc.). The view model uses this to sync UI.
-    var onCallEndedByCallKit: (() -> Void)?
+    var onCallEndedByCallKit: ((UUID) -> Void)?
 
     /// Surfaced when a CallKit transaction is rejected by the OS (e.g. stale call
     /// state). The view model shows this so failures are visible, not silent.
@@ -55,7 +55,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// Fired when the user answers an incoming call from the CallKit UI —
     /// the view model uses this to actually join Agora, since CallKit only
     /// knows about the call's existence, not how to join its media.
-    var onAnswerCall: ((UUID) -> Void)?
+    var onAnswerCall: ((UUID, @escaping () -> Void) -> Bool)?
 
     override init() {
         // Provider name comes from the app (CFBundleDisplayName); localizedName
@@ -69,18 +69,22 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         self.provider = CXProvider(configuration: configuration)
         super.init()
 
-        provider.setDelegate(self, queue: nil)
+        provider.setDelegate(self, queue: .main)
     }
 
     // MARK: - Outgoing call control (called by the view model)
 
-    func startCall(displayName: String) {
+    func startCall(callId: String, displayName: String) {
         guard activeCallUUID == nil else { return }
 
         endStaleCalls()
 
-        let uuid = UUID()
+        guard let uuid = UUID(uuidString: callId) else {
+            onCallKitError?("Call ID was not a UUID")
+            return
+        }
         activeCallUUID = uuid
+        outgoingCallUUID = uuid
 
         let handle = CXHandle(type: .generic, value: displayName)
         let startAction = CXStartCallAction(call: uuid, handle: handle)
@@ -108,9 +112,11 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// Report the call as connected once the local user has joined the channel
     /// (fires when `AgoraService` reports `didJoinChannel`).
     func reportConnected() {
-        guard let uuid = activeCallUUID else { return }
+        guard let uuid = activeCallUUID, outgoingCallUUID == uuid else { return }
         provider.reportOutgoingCall(with: uuid, connectedAt: Date())
     }
+
+    private var outgoingCallUUID: UUID?
 
     /// Report a failed call (e.g. Agora join / connection error).
     func reportCallFailed() {
@@ -126,6 +132,10 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// PushKit's own completion handler from inside it, per Apple's
     /// requirement that `reportNewIncomingCall` be answered promptly.
     func reportIncomingCall(uuid: UUID, callerName: String, completion: @escaping (Error?) -> Void) {
+        guard activeCallUUID == nil else {
+            completion(NSError(domain: "CallKitManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Another call is already active"]))
+            return
+        }
         endStaleCalls()
         activeCallUUID = uuid
 
@@ -138,6 +148,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
             if let error {
                 print("[CallKit] reportNewIncomingCall failed: \(error)")
                 self?.activeCallUUID = nil
+                self?.outgoingCallUUID = nil
             }
             completion(error)
         }
@@ -157,6 +168,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     func providerDidReset(_ provider: CXProvider) {
         print("[CallKit] providerDidReset")
         activeCallUUID = nil
+        outgoingCallUUID = nil
     }
 
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
@@ -167,10 +179,12 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     }
 
     func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+        let uuid = action.callUUID
         onTeardownMedia?()
         action.fulfill()
+        onCallEndedByCallKit?(uuid)
         activeCallUUID = nil
-        onCallEndedByCallKit?()
+        outgoingCallUUID = nil
     }
 
     func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
@@ -196,8 +210,9 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         // via didActivate regardless of exactly when fulfill() is called);
         // the actual Agora join happens async via onAnswerCall, since
         // CallKit itself has no concept of "join this specific channel."
-        onAnswerCall?(action.callUUID)
-        action.fulfill()
+        if onAnswerCall?(action.callUUID, { action.fail() }) == true {
+            action.fulfill()
+        }
     }
 
     func provider(_ provider: CXProvider, perform action: CXSetHeldCallAction) {

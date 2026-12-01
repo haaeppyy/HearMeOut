@@ -21,6 +21,7 @@ struct CallDurationLabel: View {
         switch status {
         case .connecting: return "Calling…"
         case .ringing: return "Ringing…"
+        case .reconnecting: return "Reconnecting…"
         case .failed: return "Call failed"
         case .ended: return "Call ended"
         default: break

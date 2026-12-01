@@ -16,6 +16,7 @@ struct CallsView: View {
     @EnvironmentObject private var callHistoryStore: CallHistoryStore
     @EnvironmentObject private var profileStore: ProfileStore
     @EnvironmentObject private var router: CallRouter
+    @EnvironmentObject private var callCoordinator: AppCallCoordinator
     @State private var selectedTab: Tab = .calls
     @State private var selectedCallFilter: CallFilter = .all
     @State private var isShowingFilters = false
@@ -51,7 +52,11 @@ struct CallsView: View {
                         contacts: savedContacts,
                         onSave: { contactsStore.upsert($0) },
                         onDelete: { contactsStore.delete($0) },
-                        onCall: { contact in startCall(to: contact.name, contact: contact) }
+                        onCall: { contact in startCall(to: contact.name, contact: contact) },
+                        onBlock: { contact in
+                            guard let remoteUserID = contact.remoteUserID else { return }
+                            Task { try? await callCoordinator.signaling.blockUser(blockedId: remoteUserID) }
+                        }
                     )
                     .frame(maxHeight: .infinity)
                 } else if selectedTab == .keypad {
@@ -80,7 +85,7 @@ struct CallsView: View {
                         EmptyCallsState(defaultCallingInterface: defaultCallingInterface)
                     } else {
                         RecentCallsList(calls: displayedRecentCalls, open: { selectedRecentCall = $0 }) { call in
-                            startCall(to: call.contactName, contact: call.contact)
+                            startCall(to: call.phoneNumber, contact: call.contact)
                         }
                     }
 
@@ -149,7 +154,7 @@ struct CallsView: View {
             CallDetailView(
                 call: call,
                 history: recentCalls.filter { $0.phoneNumber == call.phoneNumber },
-                redial: { startCall(to: call.contactName, contact: call.contact) },
+                redial: { startCall(to: call.phoneNumber, contact: call.contact) },
                 saveContact: { contact in
                     contactsStore.upsert(contact)
                     callHistoryStore.link(contact: contact)

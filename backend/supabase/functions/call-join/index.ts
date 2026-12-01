@@ -7,7 +7,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { RtcTokenBuilder, RtmTokenBuilder } from "https://esm.sh/agora-access-token@2";
+import { RtcTokenBuilder, RtmTokenBuilder } from "https://esm.sh/agora-access-token@2.0.0";
 
 const AGORA_APP_ID = Deno.env.get("AGORA_APP_ID")!;
 const AGORA_APP_CERTIFICATE = Deno.env.get("AGORA_APP_CERTIFICATE")!;
@@ -33,7 +33,13 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
-  const { callId } = await req.json();
+  let body: { callId?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
+  }
+  const { callId } = body;
   if (!callId) {
     return new Response(JSON.stringify({ error: "callId required" }), { status: 400 });
   }
@@ -52,7 +58,7 @@ serve(async (req) => {
   if (call.callee_id !== userData.user.id) {
     return new Response(JSON.stringify({ error: "Not your call to join" }), { status: 403 });
   }
-  if (call.status === "ended" || call.status === "missed" || call.status === "failed") {
+  if (call.status !== "ringing" && call.status !== "active") {
     return new Response(JSON.stringify({ error: "This call is no longer active" }), { status: 410 });
   }
 
@@ -80,6 +86,7 @@ serve(async (req) => {
     .update({
       status: "active",
       callee_agora_uid: uid,
+      answered_at: new Date().toISOString(),
     })
     .eq("id", callId);
 

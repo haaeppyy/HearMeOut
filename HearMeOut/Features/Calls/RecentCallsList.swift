@@ -16,8 +16,8 @@ struct RecentCallsList: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(call.contact?.name ?? call.contactName)
                                     .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(.black)
-                                Text(call.savedConversation ? "↙ mobile · Conversation saved" : "↙ mobile")
+                                    .foregroundStyle(call.direction == .incoming && call.status.countsAsMissed ? .red : .black)
+                                Text(call.savedConversation ? "\(call.direction == .outgoing ? "↗" : "↙") mobile · Conversation saved" : "\(call.direction == .outgoing ? "↗" : "↙") mobile")
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                             }

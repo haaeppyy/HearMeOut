@@ -35,7 +35,7 @@ select cron.schedule(
     url := 'https://moxklalfnzslttsvpmrr.supabase.co/functions/v1/cleanup',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer 867433696446a502b9f14d2911b3768acf21c5d3b3162af7834e02caa0de2ae3'
+      'Authorization', 'Bearer __CRON_SECRET__'
     ),
     body := '{}'::jsonb
   );

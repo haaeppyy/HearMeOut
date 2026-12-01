@@ -13,6 +13,7 @@ struct ContactsView: View {
     let onDelete: (Contact) -> Void
     /// Starts a call to a contact.
     let onCall: (Contact) -> Void
+    let onBlock: (Contact) -> Void
     @State private var isShowingNewContact = false
     @State private var selectedContact: Contact?
     @State private var isShowingMyProfile = false
@@ -157,6 +158,10 @@ struct ContactsView: View {
                     DispatchQueue.main.async {
                         onCall(contactToCall)
                     }
+                },
+                blockUser: { contactToBlock in
+                    onBlock(contactToBlock)
+                    selectedContact = nil
                 }
             )
         }
