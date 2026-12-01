@@ -78,3 +78,15 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/HearMeOut.app/HearMeOut"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  HearMeOutUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: HearMeOutUITests
+    dependencies:
+      - target: HearMeOut
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.echo.EchoSignUITests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: HearMeOut

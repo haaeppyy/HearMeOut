@@ -191,7 +191,7 @@ struct PersistenceTests {
     func contactEditKeepsServerLink() throws {
         let database = try makeDatabase()
         let scope = AccountScope()
-        let store = ContactsStore(repository: database.contacts, scope: scope)
+        let store = ContactsStore(repository: database.contacts, scope: scope, signaling: CallSignalingClient(baseURL: "http://localhost", authTokenProvider: { "" }))
         scope.adopt("user-abc")
         try database.profiles.save(
             LocalProfileRecord(
@@ -234,7 +234,7 @@ struct PersistenceTests {
     func matchingIgnoresFormatting() throws {
         let database = try makeDatabase()
         let scope = AccountScope()
-        let store = ContactsStore(repository: database.contacts, scope: scope)
+        let store = ContactsStore(repository: database.contacts, scope: scope, signaling: CallSignalingClient(baseURL: "http://localhost", authTokenProvider: { "" }))
         scope.adopt("user-abc")
         try database.profiles.save(
             LocalProfileRecord(

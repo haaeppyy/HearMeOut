@@ -12,7 +12,7 @@ struct CallHistoryTests {
     private func makeStore() throws -> (CallHistoryStore, ContactsStore, AccountScope) {
         let database = try AppDatabase(inMemory: ())
         let scope = AccountScope()
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(repository: database.contacts, scope: scope, signaling: CallSignalingClient(baseURL: "http://localhost", authTokenProvider: { "" }))
         let history = CallHistoryStore(
             repository: database.calls,
             scope: scope,
@@ -129,7 +129,7 @@ struct HistoryReconciliationTests {
     private func makeStore() throws -> (CallHistoryStore, ContactsStore) {
         let database = try AppDatabase(inMemory: ())
         let scope = AccountScope()
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(repository: database.contacts, scope: scope, signaling: CallSignalingClient(baseURL: "http://localhost", authTokenProvider: { "" }))
         let history = CallHistoryStore(
             repository: database.calls,
             scope: scope,

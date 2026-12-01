@@ -73,6 +73,7 @@
 		BF85BD645ADB501CD0EF80EF /* TranscriptStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D772DE9A2FFC9A9BBD3BDECF /* TranscriptStoreTests.swift */; };
 		C486ED5CA3C5430A4C336AD2 /* AgoraService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31AB7D6C686E6E942306CFAC /* AgoraService.swift */; };
 		C6240EDAFF57E62CF9803A4A /* CallHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1774E45BB6F919778639273D /* CallHistoryTests.swift */; };
+		C8A1F4D0B7C24E8A9C3D1F20 /* HearMeOutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */; };
 		CC9584403543D44455E1283C /* PersonalVoiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E19F3F18AD365C9D408D430E /* PersonalVoiceSettingsView.swift */; };
 		CEF88A69A33A2D23485CAD2F /* ContactCallAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25431AC65DF79A1C75667B65 /* ContactCallAvatar.swift */; };
 		D186F490FF72EAC6602876B8 /* CallsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F2C52955F566DDDD9F9574 /* CallsView.swift */; };
@@ -98,6 +99,13 @@
 
 /* Begin PBXContainerItemProxy section */
 		BA122838686E9BD7B8F5D3B9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8FC72A91030C080211B9CB83 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F9738D1F93CBC6DD022C4F76;
+			remoteInfo = HearMeOut;
+		};
+		C8A1F4D0B7C24E8A9C3D1F28 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 8FC72A91030C080211B9CB83 /* Project object */;
 			proxyType = 1;
@@ -155,6 +163,8 @@
 		72F052984945E01CDE6B5248 /* ContactAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactAvatar.swift; sourceTree = "<group>"; };
 		7622EBB2D98353C91EDA7EAD /* AudioCallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCallView.swift; sourceTree = "<group>"; };
 		781FEA8570B3E90AD34B4475 /* HearMeOutTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HearMeOutTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HearMeOutUITests.swift; sourceTree = "<group>"; };
+		C8A1F4D0B7C24E8A9C3D1F22 /* HearMeOutUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HearMeOutUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A8695F9EA75CE2E588C445E /* TTSSinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TTSSinks.swift; sourceTree = "<group>"; };
 		7B590ADED0A6086E4364F278 /* CommunicationProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunicationProfile.swift; sourceTree = "<group>"; };
 		7BEC00628DE06960AD8CF605 /* Repositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repositories.swift; sourceTree = "<group>"; };
@@ -401,6 +411,14 @@
 			path = HearMeOutTests;
 			sourceTree = "<group>";
 		};
+		C8A1F4D0B7C24E8A9C3D1F23 /* HearMeOutUITests */ = {
+			isa = PBXGroup;
+			children = (
+				C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */,
+			);
+			path = HearMeOutUITests;
+			sourceTree = "<group>";
+		};
 		B6F14A3A9EEC00D537B7AF78 /* Media */ = {
 			isa = PBXGroup;
 			children = (
@@ -425,6 +443,7 @@
 			children = (
 				D81DF622406B99AEEF160D07 /* HearMeOut.app */,
 				781FEA8570B3E90AD34B4475 /* HearMeOutTests.xctest */,
+				C8A1F4D0B7C24E8A9C3D1F22 /* HearMeOutUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -469,6 +488,7 @@
 			children = (
 				452715DFE5451EB9443F6DCB /* HearMeOut */,
 				B4A5BB18F584609A2AC3BB92 /* HearMeOutTests */,
+				C8A1F4D0B7C24E8A9C3D1F23 /* HearMeOutUITests */,
 				C23083FE257682CB216D7B86 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -493,6 +513,24 @@
 			productName = HearMeOutTests;
 			productReference = 781FEA8570B3E90AD34B4475 /* HearMeOutTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		C8A1F4D0B7C24E8A9C3D1F24 /* HearMeOutUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C8A1F4D0B7C24E8A9C3D1F2A /* Build configuration list for PBXNativeTarget "HearMeOutUITests" */;
+			buildPhases = (
+				C8A1F4D0B7C24E8A9C3D1F25 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C8A1F4D0B7C24E8A9C3D1F29 /* PBXTargetDependency */,
+			);
+			name = HearMeOutUITests;
+			packageProductDependencies = (
+			);
+			productName = HearMeOutUITests;
+			productReference = C8A1F4D0B7C24E8A9C3D1F22 /* HearMeOutUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		F9738D1F93CBC6DD022C4F76 /* HearMeOut */ = {
 			isa = PBXNativeTarget;
@@ -528,6 +566,9 @@
 					A3B06B8DEBE14D9CD277CEA3 = {
 						ProvisioningStyle = Automatic;
 					};
+					C8A1F4D0B7C24E8A9C3D1F24 = {
+						ProvisioningStyle = Automatic;
+					};
 					F9738D1F93CBC6DD022C4F76 = {
 						DevelopmentTeam = H57W4Q745B;
 						ProvisioningStyle = Automatic;
@@ -555,6 +596,7 @@
 			targets = (
 				F9738D1F93CBC6DD022C4F76 /* HearMeOut */,
 				A3B06B8DEBE14D9CD277CEA3 /* HearMeOutTests */,
+				C8A1F4D0B7C24E8A9C3D1F24 /* HearMeOutUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -581,6 +623,14 @@
 				7DA09E31C65BDC8B338F36E7 /* PhoneNumberTests.swift in Sources */,
 				27DC1084FB32AABBD64B719A /* RootStateTests.swift in Sources */,
 				BF85BD645ADB501CD0EF80EF /* TranscriptStoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C8A1F4D0B7C24E8A9C3D1F25 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C8A1F4D0B7C24E8A9C3D1F20 /* HearMeOutUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -675,6 +725,11 @@
 			isa = PBXTargetDependency;
 			target = F9738D1F93CBC6DD022C4F76 /* HearMeOut */;
 			targetProxy = BA122838686E9BD7B8F5D3B9 /* PBXContainerItemProxy */;
+		};
+		C8A1F4D0B7C24E8A9C3D1F29 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F9738D1F93CBC6DD022C4F76 /* HearMeOut */;
+			targetProxy = C8A1F4D0B7C24E8A9C3D1F28 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -879,6 +934,28 @@
 			};
 			name = Release;
 		};
+		C8A1F4D0B7C24E8A9C3D1F26 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.echo.EchoSignUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HearMeOut;
+			};
+			name = Debug;
+		};
+		C8A1F4D0B7C24E8A9C3D1F27 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.echo.EchoSignUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HearMeOut;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -905,6 +982,15 @@
 			buildConfigurations = (
 				94B8C3AAF46C205D8F0F7FDD /* Debug */,
 				CA16B2F7A75253654FB921F4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C8A1F4D0B7C24E8A9C3D1F2A /* Build configuration list for PBXNativeTarget "HearMeOutUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C8A1F4D0B7C24E8A9C3D1F26 /* Debug */,
+				C8A1F4D0B7C24E8A9C3D1F27 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
