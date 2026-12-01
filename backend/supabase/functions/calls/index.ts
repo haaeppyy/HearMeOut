@@ -15,7 +15,10 @@ const AGORA_APP_ID = Deno.env.get("AGORA_APP_ID")!;
 const AGORA_APP_CERTIFICATE = Deno.env.get("AGORA_APP_CERTIFICATE")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const TOKEN_TTL_SECONDS = 3600;
+const configuredTTL = Number(Deno.env.get("AGORA_TOKEN_TTL") ?? 3600);
+const TOKEN_TTL_SECONDS = Number.isFinite(configuredTTL) && configuredTTL > 0
+  ? configuredTTL
+  : 3600;
 const MAX_CALLS_PER_MINUTE = 10; // spam/harassment guard, not just cost control
 
 interface CreateCallRequest {

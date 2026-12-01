@@ -9,6 +9,7 @@ enum AgoraEvent: Equatable {
     case remoteUserJoined(uid: UInt)
     case remoteUserOffline(uid: UInt)
     case connectionStateChanged(state: AgoraConnectionState, reason: AgoraConnectionChangedReason)
+    case tokenWillExpire
     case didLeaveChannel
 }
 
@@ -77,6 +78,13 @@ final class AgoraService: NSObject {
 
     func leaveChannel() {
         engine.leaveChannel(nil)
+    }
+
+    func renewToken(_ token: String) {
+        let result = engine.renewToken(token)
+        if result != 0 {
+            print("[Agora] renewToken failed: \(result)")
+        }
     }
 
     func muteLocalAudio(_ muted: Bool) {
@@ -268,6 +276,14 @@ extension AgoraService: AgoraRtcEngineDelegate {
         if errorCode.rawValue == 109 || errorCode.rawValue == 110 {
             eventSubject.send(.connectionStateChanged(state: .failed, reason: .reasonInterrupted))
         }
+    }
+
+    func rtcEngine(_ engine: AgoraRtcEngineKit, tokenPrivilegeWillExpire token: String) {
+        eventSubject.send(.tokenWillExpire)
+    }
+
+    func rtcEngineRequestToken(_ engine: AgoraRtcEngineKit) {
+        eventSubject.send(.tokenWillExpire)
     }
 
     func rtcEngine(_ engine: AgoraRtcEngineKit, didJoinedOfUid uid: UInt, elapsed: Int) {

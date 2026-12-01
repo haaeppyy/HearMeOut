@@ -13,7 +13,10 @@ const AGORA_APP_ID = Deno.env.get("AGORA_APP_ID")!;
 const AGORA_APP_CERTIFICATE = Deno.env.get("AGORA_APP_CERTIFICATE")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const TOKEN_TTL_SECONDS = 3600;
+const configuredTTL = Number(Deno.env.get("AGORA_TOKEN_TTL") ?? 3600);
+const TOKEN_TTL_SECONDS = Number.isFinite(configuredTTL) && configuredTTL > 0
+  ? configuredTTL
+  : 3600;
 
 serve(async (req) => {
   if (req.method !== "POST") {
@@ -33,7 +36,7 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
-  let body: { callId?: string };
+  let body: { callId?: string; renew?: boolean };
   try {
     body = await req.json();
   } catch {
@@ -46,14 +49,43 @@ serve(async (req) => {
 
   const { data: call, error: fetchError } = await supabase
     .from("calls")
-    .select("callee_id, agora_channel, status, caller_agora_uid")
+    .select("caller_id, callee_id, agora_channel, status, caller_agora_uid, callee_agora_uid")
     .eq("id", callId)
     .single();
 
   if (fetchError || !call) {
     return new Response(JSON.stringify({ error: "Call not found" }), { status: 404 });
   }
-  // Only the callee can join via this endpoint — the caller already has
+  if (body.renew === true) {
+    const isCaller = call.caller_id === userData.user.id;
+    const isCallee = call.callee_id === userData.user.id;
+    if ((!isCaller && !isCallee) || call.status !== "active") {
+      return new Response(JSON.stringify({ error: "Call is not active" }), { status: 403 });
+    }
+
+    const uid = isCaller ? call.caller_agora_uid : call.callee_agora_uid;
+    if (!uid) {
+      return new Response(JSON.stringify({ error: "No UID for this call" }), { status: 409 });
+    }
+
+    const tokenExpiresAt = Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS;
+    const rtcToken = RtcTokenBuilder.buildTokenWithUid(
+      AGORA_APP_ID,
+      AGORA_APP_CERTIFICATE,
+      call.agora_channel,
+      uid,
+      1,
+      tokenExpiresAt,
+      tokenExpiresAt
+    );
+
+    return new Response(
+      JSON.stringify({ rtcToken }),
+      { headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  // Only the callee can perform the initial join. The caller already has
   // their token from /calls.
   if (call.callee_id !== userData.user.id) {
     return new Response(JSON.stringify({ error: "Not your call to join" }), { status: 403 });
@@ -65,9 +97,16 @@ serve(async (req) => {
   // UID 0 asks Agora to assign one and must never be put in a generated
   // token. Also avoid sharing the caller's UID in the same channel.
   let uid: number;
-  do {
-    uid = Math.floor(Math.random() * 1_000_000) + 1;
-  } while (uid === call.caller_agora_uid);
+  if (call.status === "active") {
+    if (!call.callee_agora_uid) {
+      return new Response(JSON.stringify({ error: "No callee UID for this call" }), { status: 409 });
+    }
+    uid = call.callee_agora_uid;
+  } else {
+    do {
+      uid = Math.floor(Math.random() * 1_000_000) + 1;
+    } while (uid === call.caller_agora_uid);
+  }
 
   // Agora expects absolute Unix timestamps here, not a relative duration.
   const tokenExpiresAt = Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS;
@@ -81,14 +120,27 @@ serve(async (req) => {
   // Best-effort — the call becomes "active" once the callee is actually
   // issued a token to join, which is a close-enough proxy for "answered"
   // without needing a separate explicit "answered" signal from the client.
-  await supabase
-    .from("calls")
-    .update({
-      status: "active",
-      callee_agora_uid: uid,
-      answered_at: new Date().toISOString(),
-    })
-    .eq("id", callId);
+  if (call.status === "ringing") {
+    const { data: updatedCall, error: updateError } = await supabase
+      .from("calls")
+      .update({
+        status: "active",
+        callee_agora_uid: uid,
+        answered_at: new Date().toISOString(),
+      })
+      .eq("id", callId)
+      .eq("status", "ringing")
+      .select("callee_agora_uid")
+      .single();
+
+    if (updateError) {
+      console.error("[CallJoin] Failed to mark call active:", updateError);
+      return new Response(JSON.stringify({ error: "Failed to join call" }), { status: 500 });
+    }
+    if (updatedCall?.callee_agora_uid !== uid) {
+      return new Response(JSON.stringify({ error: "Call was already joined" }), { status: 409 });
+    }
+  }
 
   return new Response(
     JSON.stringify({

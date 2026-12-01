@@ -135,6 +135,23 @@ final class CallSignalingClient {
         return CallJoinInfo(agoraChannel: agoraChannel, rtcToken: rtcToken, rtmToken: rtmToken, uid: uid)
     }
 
+    func renewCallToken(callId: String) async throws -> String {
+        var request = try await authenticatedRequest(path: "call-join", method: "POST")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "callId": callId,
+            "renew": true
+        ])
+
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response, data: data)
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rtcToken = json["rtcToken"] as? String else {
+            throw SignalingError.malformedResponse
+        }
+        return rtcToken
+    }
+
     /// Ends a call.
     ///
     /// `outcome` says how the call ended, when the difference matters: a

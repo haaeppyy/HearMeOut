@@ -34,6 +34,7 @@ final class VoIPCallEngine: CallEngine {
     private var isSpeakerOn = true
     private var agoraSubscription: AnyCancellable?
     private var hasEnded = false
+    private var tokenRenewalTask: Task<Void, Never>?
 
     init(agora: AgoraService, callKit: CallKitManager, rtm: AgoraRtmService, signaling: CallSignalingClient) {
         self.agora = agora
@@ -149,6 +150,8 @@ final class VoIPCallEngine: CallEngine {
     }
 
     private func finish(notifyBackend: Bool) {
+        tokenRenewalTask?.cancel()
+        tokenRenewalTask = nil
         guard !hasEnded else { return }
         hasEnded = true
         typeAndSpeak.stop()
@@ -163,6 +166,8 @@ final class VoIPCallEngine: CallEngine {
     }
 
     private func fail(_ message: String) {
+        tokenRenewalTask?.cancel()
+        tokenRenewalTask = nil
         guard !hasEnded else { return }
         hasEnded = true
         typeAndSpeak.stop()
@@ -177,6 +182,8 @@ final class VoIPCallEngine: CallEngine {
     private func handleAgoraEvent(_ event: AgoraEvent) {
         guard !hasEnded else { return }
         switch event {
+        case .tokenWillExpire:
+            renewAgoraToken()
         case .didJoinChannel:
             callKit.reportConnected()
             eventSubject.send(.connecting)
@@ -192,6 +199,32 @@ final class VoIPCallEngine: CallEngine {
             }
         case .didLeaveChannel:
             break
+        }
+    }
+
+    private func renewAgoraToken() {
+        guard tokenRenewalTask == nil, !hasEnded, let callId else { return }
+
+        tokenRenewalTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.tokenRenewalTask = nil }
+
+            for attempt in 0..<2 {
+                do {
+                    if attempt > 0 {
+                        try await Task.sleep(nanoseconds: 1_000_000_000)
+                    }
+                    let token = try await self.signaling.renewCallToken(callId: callId)
+                    guard !self.hasEnded else { return }
+                    self.agora.renewToken(token)
+                    return
+                } catch {
+                    if Task.isCancelled || self.hasEnded { return }
+                    if attempt == 1 {
+                        self.fail("The call connection expired.")
+                    }
+                }
+            }
         }
     }
 

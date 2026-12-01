@@ -89,9 +89,15 @@ assert_status "self-call → 400" 400 -X POST "$BASE/functions/v1/calls" -H "api
 assert_status "unknown callee → 404" 404 -X POST "$BASE/functions/v1/calls" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d '{"calleeId":"00000000-0000-0000-0000-000000000000"}'
 
 echo "--- call-join ---"
+assert_status "renew while ringing → 403" 403 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\",\"renew\":true}"
+assert_status "call-join invalid JSON → 400" 400 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d '{'
 JOIN_JSON=$(api POST /functions/v1/call-join "$B_TOK" "{\"callId\":\"$CALL_ID\"}")
 echo "$JOIN_JSON" | grep -q '"agoraChannel"' && pass "join returns channel tokens" || fail "join" "$JOIN_JSON"
 assert_status "caller join → 403" 403 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\"}"
+RENEW_B_JSON=$(api POST /functions/v1/call-join "$B_TOK" "{\"callId\":\"$CALL_ID\",\"renew\":true}")
+printf '%s' "$RENEW_B_JSON" | grep -q '"rtcToken"' && pass "callee renewal returns RTC token" || fail "callee renewal" "missing rtcToken"
+RENEW_A_JSON=$(api POST /functions/v1/call-join "$A_TOK" "{\"callId\":\"$CALL_ID\",\"renew\":true}")
+printf '%s' "$RENEW_A_JSON" | grep -q '"rtcToken"' && pass "caller renewal returns RTC token" || fail "caller renewal" "missing rtcToken"
 
 echo "--- call-end + history ---"
 END_JSON=$(api POST /functions/v1/call-end "$A_TOK" "{\"callId\":\"$CALL_ID\"}")
