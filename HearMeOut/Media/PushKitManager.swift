@@ -124,7 +124,9 @@ final class PushKitManager: NSObject {
         callKit.reportIncomingCall(uuid: uuid, callerName: callerName) { [weak self] error in
             if let error {
                 let nsError = error as NSError
-                if nsError.code != CXErrorCodeIncomingCallError.callUUIDAlreadyExists.rawValue {
+                let isDuplicate = nsError.domain == CXErrorDomainIncomingCall
+                    && nsError.code == CXErrorCodeIncomingCallError.callUUIDAlreadyExists.rawValue
+                if !isDuplicate {
                     self?.pendingCalls.removeValue(forKey: uuid)
                 }
             }

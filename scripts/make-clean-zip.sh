@@ -15,6 +15,7 @@ zip -rq "$output_path" . \
      "backend/supabase/.temp/*" \
      "**/xcuserdata/*" \
      "**/.DS_Store" \
+     ".DS_Store" \
      "**/__MACOSX/*" \
      "$output_name"
 

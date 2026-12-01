@@ -139,23 +139,34 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// PushKit's own completion handler from inside it, per Apple's
     /// requirement that `reportNewIncomingCall` be answered promptly.
     func reportIncomingCall(uuid: UUID, callerName: String, completion: @escaping (Error?) -> Void) {
-        guard activeCallUUID == nil || activeCallUUID == uuid else {
-            completion(NSError(domain: "CallKitManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Another call is already active"]))
-            return
-        }
-        endStaleCalls()
-        activeCallUUID = uuid
-
         let update = CXCallUpdate()
         update.remoteHandle = CXHandle(type: .generic, value: callerName)
         update.localizedCallerName = callerName
         update.hasVideo = false
 
+        guard activeCallUUID == nil || activeCallUUID == uuid else {
+            // Busy case: still report the incoming call so PushKit contract is satisfied,
+            // then immediately end it with .unanswered. Do NOT change activeCallUUID.
+            provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] _ in
+                guard let self else { return }
+                self.provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
+                completion(NSError(domain: "CallKitManager", code: 100, userInfo: [NSLocalizedDescriptionKey: "Another call is already active"]))
+            }
+            return
+        }
+        endStaleCalls()
+        activeCallUUID = uuid
+
         provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
             if let error {
                 print("[CallKit] reportNewIncomingCall failed: \(error)")
-                self?.activeCallUUID = nil
-                self?.outgoingCallUUID = nil
+                let ns = error as NSError
+                let isDuplicate = ns.domain == CXErrorDomainIncomingCall
+                    && ns.code == CXErrorCodeIncomingCallError.callUUIDAlreadyExists.rawValue
+                if !isDuplicate {
+                    self?.activeCallUUID = nil
+                    self?.outgoingCallUUID = nil
+                }
             }
             completion(error)
         }

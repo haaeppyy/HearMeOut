@@ -22,6 +22,7 @@ final class CallViewModel: ObservableObject, Identifiable {
     @Published var isMuted = false
     @Published var isSpeakerOn = true
     @Published var errorMessage: String?
+    @Published var isMicrophoneError: Bool = false
 
     @Published private(set) var remoteUid: UInt?
 
@@ -142,6 +143,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         }
         Task {
             guard await AVAudioApplication.requestRecordPermission() else {
+                isMicrophoneError = true
                 errorMessage = "Microphone access is required for calls."
                 callState = .failed(errorMessage!)
                 finish(outcome: .failed)
@@ -150,6 +152,7 @@ final class CallViewModel: ObservableObject, Identifiable {
             do {
                 try await engine.start(target: target)
             } catch {
+                isMicrophoneError = false
                 errorMessage = error.localizedDescription
                 callState = .failed(error.localizedDescription)
                 finish(outcome: .failed)
@@ -206,6 +209,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         callState = .connecting
         Task {
             guard await AVAudioApplication.requestRecordPermission() else {
+                isMicrophoneError = true
                 errorMessage = "Microphone access is required for calls."
                 callState = .failed(errorMessage!)
                 finish(outcome: .failed)
@@ -214,6 +218,7 @@ final class CallViewModel: ObservableObject, Identifiable {
             do {
                 try await engine.answerIncoming(callId: callId)
             } catch {
+                isMicrophoneError = false
                 errorMessage = error.localizedDescription
                 callState = .failed(error.localizedDescription)
                 finish(outcome: .failed)
@@ -284,7 +289,10 @@ final class CallViewModel: ObservableObject, Identifiable {
             }
             .store(in: &cancellables)
 
-        captionService.onError = { [weak self] message in self?.errorMessage = message }
+        captionService.onError = { [weak self] message in
+            self?.isMicrophoneError = false
+            self?.errorMessage = message
+        }
         // Deliberately NOT wiring callKit.onCallEndedByCallKit here anymore
         // — when this CallViewModel is constructed via AppCallCoordinator
         // (the production path), the coordinator is the single owner of
@@ -296,6 +304,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         callKit.onCallKitError = { [weak self] message in
             guard let self else { return }
             if self.errorMessage == nil {
+                self.isMicrophoneError = false
                 self.errorMessage = "CallKit error: \(message)"
             }
         }
@@ -342,6 +351,7 @@ final class CallViewModel: ObservableObject, Identifiable {
                     self.finish(outcome: self.connectedAt == nil ? .missed : .completed)
                 case .failed(let message):
                     self.callState = .failed(message)
+                    self.isMicrophoneError = false
                     self.errorMessage = message
                     self.finish(outcome: .failed)
                 }
