@@ -98,14 +98,59 @@ serve(async (req) => {
   // token. Also avoid sharing the caller's UID in the same channel.
   let uid: number;
   if (call.status === "active") {
+    // Idempotent rejoin: always reuse the UID stored at first join.
     if (!call.callee_agora_uid) {
       return new Response(JSON.stringify({ error: "No callee UID for this call" }), { status: 409 });
     }
     uid = call.callee_agora_uid;
   } else {
+    let candidate: number;
     do {
-      uid = Math.floor(Math.random() * 1_000_000) + 1;
-    } while (uid === call.caller_agora_uid);
+      candidate = Math.floor(Math.random() * 1_000_000) + 1;
+    } while (candidate === call.caller_agora_uid);
+
+    // Best-effort — the call becomes "active" once the callee is actually
+    // issued a token to join, which is a close-enough proxy for "answered"
+    // without needing a separate explicit "answered" signal from the client.
+    // Conditional on status = 'ringing' so concurrent joins cannot both win.
+    const { data: updatedCall, error: updateError } = await supabase
+      .from("calls")
+      .update({
+        status: "active",
+        callee_agora_uid: candidate,
+        answered_at: new Date().toISOString(),
+      })
+      .eq("id", callId)
+      .eq("status", "ringing")
+      .select("callee_agora_uid")
+      .maybeSingle();
+
+    if (updateError) {
+      console.error("[CallJoin] Failed to mark call active:", updateError);
+      return new Response(JSON.stringify({ error: "Failed to join call" }), { status: 500 });
+    }
+
+    if (updatedCall) {
+      uid = candidate;
+    } else {
+      // Lost the race (or the call ended meanwhile). Re-fetch and reuse the
+      // stored callee UID rather than overwriting it or failing the accept.
+      const { data: current, error: refetchError } = await supabase
+        .from("calls")
+        .select("status, callee_agora_uid")
+        .eq("id", callId)
+        .single();
+      if (refetchError || !current) {
+        return new Response(JSON.stringify({ error: "Call not found" }), { status: 404 });
+      }
+      if (current.status !== "active") {
+        return new Response(JSON.stringify({ error: "This call is no longer active" }), { status: 410 });
+      }
+      if (!current.callee_agora_uid) {
+        return new Response(JSON.stringify({ error: "No callee UID for this call" }), { status: 409 });
+      }
+      uid = current.callee_agora_uid;
+    }
   }
 
   // Agora expects absolute Unix timestamps here, not a relative duration.
@@ -116,31 +161,6 @@ serve(async (req) => {
   const rtmToken = RtmTokenBuilder.buildToken(
     AGORA_APP_ID, AGORA_APP_CERTIFICATE, String(uid), 1, tokenExpiresAt
   );
-
-  // Best-effort — the call becomes "active" once the callee is actually
-  // issued a token to join, which is a close-enough proxy for "answered"
-  // without needing a separate explicit "answered" signal from the client.
-  if (call.status === "ringing") {
-    const { data: updatedCall, error: updateError } = await supabase
-      .from("calls")
-      .update({
-        status: "active",
-        callee_agora_uid: uid,
-        answered_at: new Date().toISOString(),
-      })
-      .eq("id", callId)
-      .eq("status", "ringing")
-      .select("callee_agora_uid")
-      .single();
-
-    if (updateError) {
-      console.error("[CallJoin] Failed to mark call active:", updateError);
-      return new Response(JSON.stringify({ error: "Failed to join call" }), { status: 500 });
-    }
-    if (updatedCall?.callee_agora_uid !== uid) {
-      return new Response(JSON.stringify({ error: "Call was already joined" }), { status: 409 });
-    }
-  }
 
   return new Response(
     JSON.stringify({

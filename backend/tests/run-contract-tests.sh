@@ -53,6 +53,25 @@ api() {
   echo "$out" | sed '$d'
 }
 
+# jget <json> <key>: prints a top-level JSON field ('' if absent).
+jget() { printf '%s' "$1" | python3 -c "import sys,json; v=json.load(sys.stdin).get('$2',''); print('' if v is None else v)"; }
+
+# token_uid_matches <rtcToken> <uid>: Agora v006 tokens embed crc32(uid-string).
+# Proves a renewal token was minted for the SAME uid without needing the secret.
+token_uid_matches() {
+  python3 - "$1" "$2" <<'PY'
+import sys,base64,struct,zlib
+tok,uid=sys.argv[1],sys.argv[2]
+raw=base64.b64decode(tok[35:])
+n=struct.unpack_from("<H",raw,0)[0]
+_chan,uid_crc=struct.unpack_from("<II",raw,2+n)
+sys.exit(0 if uid_crc==(zlib.crc32(uid.encode())&0xffffffff) else 1)
+PY
+}
+
+# call_row <jwt> <callId>: participant's view of the call row via RLS.
+call_row() { api GET "/rest/v1/calls?id=eq.$2&select=status,callee_agora_uid,answered_at" "$1"; }
+
 echo "== target: $BASE (ts=$TS) =="
 
 echo "--- auth + trigger ---"
@@ -64,6 +83,9 @@ B_JSON=$(api POST /auth/v1/signup "" "{\"email\":\"test-b-$TS@gmail.com\",\"pass
 B_ID=$(echo "$B_JSON" | python3 -c "import sys,json; print((json.load(sys.stdin).get('user') or {}).get('id',''))")
 B_TOK=$(echo "$B_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token') or (d.get('session') or {}).get('access_token') or '')")
 [ -n "$B_ID" ] && [ -n "$B_TOK" ] && pass "signup B returns user + session" || fail "signup B" "$B_JSON"
+C_JSON=$(api POST /auth/v1/signup "" "{\"email\":\"test-c-$TS@gmail.com\",\"password\":\"TestPass123!\",\"data\":{\"display_name\":\"Test C $TS\"}}")
+C_TOK=$(echo "$C_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('access_token') or (d.get('session') or {}).get('access_token') or '')")
+[ -n "$C_TOK" ] && pass "signup C (unrelated user) returns session" || fail "signup C" "$C_JSON"
 
 echo "--- profile phones (profile function) ---"
 # Clients cannot write public.users directly (migration 008), so phones are
@@ -88,16 +110,57 @@ echo "$CALL_JSON" | grep -q '"pushDelivered":false' && pass "pushDelivered false
 assert_status "self-call → 400" 400 -X POST "$BASE/functions/v1/calls" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"calleeId\":\"$A_ID\"}"
 assert_status "unknown callee → 404" 404 -X POST "$BASE/functions/v1/calls" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d '{"calleeId":"00000000-0000-0000-0000-000000000000"}'
 
-echo "--- call-join ---"
-assert_status "renew while ringing → 403" 403 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\",\"renew\":true}"
-assert_status "call-join invalid JSON → 400" 400 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d '{'
+echo "--- call-join (initial join + F10 token renewal) ---"
+CJ="$BASE/functions/v1/call-join"
+jpost() { # jpost <jwt> <json-body> -> HTTP status only
+  curl -s -o /dev/null -w "%{http_code}" -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "$2"
+}
+assert_status "renew while ringing → 403" 403 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\",\"renew\":true}"
+assert_status "call-join invalid JSON → 400" 400 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d '{'
+assert_status "call-join missing callId → 400" 400 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d '{}'
+assert_status "call-join missing call → 404" 404 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d '{"callId":"00000000-0000-0000-0000-000000000000"}'
+assert_status "call-join no auth → 401" 401 -X POST "$CJ" -H "apikey: $ANON" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\"}"
+
 JOIN_JSON=$(api POST /functions/v1/call-join "$B_TOK" "{\"callId\":\"$CALL_ID\"}")
-echo "$JOIN_JSON" | grep -q '"agoraChannel"' && pass "join returns channel tokens" || fail "join" "$JOIN_JSON"
-assert_status "caller join → 403" 403 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\"}"
+echo "$JOIN_JSON" | grep -q '"agoraChannel"' && pass "initial callee join from ringing returns channel tokens" || fail "join" "$JOIN_JSON"
+JOIN_UID=$(jget "$JOIN_JSON" uid)
+ROW1=$(call_row "$B_TOK" "$CALL_ID")
+echo "$ROW1" | grep -q '"status":"active"' && pass "initial join sets status=active" || fail "join status" "$ROW1"
+echo "$ROW1" | grep -q "\"callee_agora_uid\":$JOIN_UID" && pass "initial join stores callee_agora_uid" || fail "join uid stored" "$ROW1"
+echo "$ROW1" | grep -q '"answered_at":"' && pass "initial join sets answered_at" || fail "join answered_at" "$ROW1"
+
+assert_status "caller initial join → 403" 403 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $A_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\"}"
+REJOIN_JSON=$(api POST /functions/v1/call-join "$B_TOK" "{\"callId\":\"$CALL_ID\"}")
+[ "$(jget "$REJOIN_JSON" uid)" = "$JOIN_UID" ] && pass "active callee rejoin reuses same uid" || fail "idempotent rejoin" "$REJOIN_JSON"
+
 RENEW_B_JSON=$(api POST /functions/v1/call-join "$B_TOK" "{\"callId\":\"$CALL_ID\",\"renew\":true}")
-printf '%s' "$RENEW_B_JSON" | grep -q '"rtcToken"' && pass "callee renewal returns RTC token" || fail "callee renewal" "missing rtcToken"
+printf '%s' "$RENEW_B_JSON" | grep -q '"rtcToken"' && pass "callee renewal returns RTC token" || fail "callee renewal" "$RENEW_B_JSON"
+RENEW_B_TOKEN=$(jget "$RENEW_B_JSON" rtcToken)
+token_uid_matches "$RENEW_B_TOKEN" "$JOIN_UID" && pass "callee renewal token is minted for the same uid" || fail "callee renewal uid" "uid crc mismatch"
+printf '%s' "$RENEW_B_JSON" | grep -q '"rtmToken"' && fail "renewal omits RTM token" "$RENEW_B_JSON" || pass "renewal does not return an RTM token"
+printf '%s' "$RENEW_B_JSON" | grep -q '"uid"' && fail "renewal omits uid" "$RENEW_B_JSON" || pass "renewal does not return a uid"
+
 RENEW_A_JSON=$(api POST /functions/v1/call-join "$A_TOK" "{\"callId\":\"$CALL_ID\",\"renew\":true}")
-printf '%s' "$RENEW_A_JSON" | grep -q '"rtcToken"' && pass "caller renewal returns RTC token" || fail "caller renewal" "missing rtcToken"
+printf '%s' "$RENEW_A_JSON" | grep -q '"rtcToken"' && pass "caller renewal returns RTC token" || fail "caller renewal" "$RENEW_A_JSON"
+CALLER_UID=$(jget "$CALL_JSON" uid)
+token_uid_matches "$(jget "$RENEW_A_JSON" rtcToken)" "$CALLER_UID" && pass "caller renewal token is minted for the caller's uid" || fail "caller renewal uid" "uid crc mismatch"
+
+ROW2=$(call_row "$B_TOK" "$CALL_ID")
+[ "$ROW1" = "$ROW2" ] && pass "renewal leaves status, callee uid and answered_at unchanged" || fail "renewal mutated row" "before=$ROW1 after=$ROW2"
+assert_status "renewal by unrelated user → 403" 403 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $C_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\",\"renew\":true}"
+
+# Renewal with no stored UID → 409. Needs a service-role write to put a call
+# into that (otherwise unreachable) state, so it only runs when SERVICE_ROLE
+# is provided.
+if [ -n "${SERVICE_ROLE:-}" ]; then
+  NOUID_JSON=$(api POST /functions/v1/calls "$A_TOK" "{\"calleeId\":\"$B_ID\"}")
+  NOUID_ID=$(jget "$NOUID_JSON" callId)
+  curl -s -o /dev/null -X PATCH "$BASE/rest/v1/calls?id=eq.$NOUID_ID" -H "apikey: $SERVICE_ROLE" -H "Authorization: Bearer $SERVICE_ROLE" -H "Content-Type: application/json" -d '{"status":"active","callee_agora_uid":null}'
+  assert_status "renewal with no stored callee uid → 409" 409 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$NOUID_ID\",\"renew\":true}"
+  api POST /functions/v1/call-end "$A_TOK" "{\"callId\":\"$NOUID_ID\"}" >/dev/null
+else
+  echo "SKIP: renewal with no stored uid → 409 (set SERVICE_ROLE to enable)"
+fi
 
 echo "--- call-end + history ---"
 END_JSON=$(api POST /functions/v1/call-end "$A_TOK" "{\"callId\":\"$CALL_ID\"}")
@@ -105,6 +168,7 @@ echo "$END_JSON" | grep -q '"status":"ended"' && pass "end active → ended" || 
 HIST_JSON=$(api GET "/functions/v1/call-history?limit=5" "$B_TOK")
 echo "$HIST_JSON" | grep -q '"direction":"incoming"' && pass "history direction incoming for B" || fail "history" "$HIST_JSON"
 assert_status "join after end → 410" 410 -X POST "$BASE/functions/v1/call-join" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\"}"
+assert_status "renew after end → 403" 403 -X POST "$CJ" -H "apikey: $ANON" -H "Authorization: Bearer $B_TOK" -H "Content-Type: application/json" -d "{\"callId\":\"$CALL_ID\",\"renew\":true}"
 
 echo "--- push-token ---"
 TOK_JSON=$(api POST /functions/v1/push-token "$A_TOK" '{"pushToken":"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}')

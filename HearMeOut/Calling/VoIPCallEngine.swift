@@ -205,7 +205,12 @@ final class VoIPCallEngine: CallEngine {
     private func renewAgoraToken() {
         guard tokenRenewalTask == nil, !hasEnded, let callId else { return }
 
-        tokenRenewalTask = Task { [weak self] in
+        // Pinned to the main actor: `tokenRenewalTask`, `hasEnded` and
+        // `fail()` are all touched from the main queue (Agora events are
+        // delivered via `receive(on: DispatchQueue.main)`), so the task must
+        // not mutate them from a background executor. The network awaits
+        // below still suspend off the main thread.
+        tokenRenewalTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.tokenRenewalTask = nil }
 
