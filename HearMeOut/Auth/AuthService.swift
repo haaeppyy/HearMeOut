@@ -42,6 +42,29 @@ final class AuthService: ObservableObject {
         return result.session != nil
     }
 
+    /// Sends a phone OTP for account creation or phone sign-in.
+    func sendPhoneOTP(
+        phone: String,
+        displayName: String? = nil,
+        shouldCreateUser: Bool
+    ) async throws {
+        let metadata: [String: AnyJSON]? = displayName.map { ["display_name": .string($0)] }
+        try await client.auth.signInWithOTP(
+            phone: phone,
+            shouldCreateUser: shouldCreateUser,
+            data: metadata
+        )
+    }
+
+    /// Verifies an SMS code and adopts the resulting Supabase session.
+    func verifyPhoneOTP(phone: String, code: String) async throws {
+        let response = try await client.auth.verifyOTP(phone: phone, token: code, type: .sms)
+        guard let verifiedSession = response.session else {
+            throw PhoneAuthenticationError.sessionNotCreated
+        }
+        session = verifiedSession
+    }
+
     func signOut() async throws {
         try await client.auth.signOut()
         session = nil
@@ -55,5 +78,14 @@ final class AuthService: ObservableObject {
         let restoredSession = try await client.auth.session
         session = restoredSession
         return restoredSession.accessToken
+    }
+}
+
+
+enum PhoneAuthenticationError: LocalizedError {
+    case sessionNotCreated
+
+    var errorDescription: String? {
+        "Phone verification did not create a signed-in session. Please try again."
     }
 }

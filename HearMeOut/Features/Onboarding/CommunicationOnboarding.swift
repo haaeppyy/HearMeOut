@@ -15,6 +15,11 @@ struct CommunicationOnboarding: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
 
+    init(initialName: String = "", initialPhoneNumber: String = "") {
+        _name = State(initialValue: initialName)
+        _phoneNumber = State(initialValue: initialPhoneNumber)
+    }
+
     var body: some View {
         ZStack {
             Color(uiColor: .systemGray6).ignoresSafeArea()
@@ -197,5 +202,219 @@ private struct CommunicationOptionCard: View {
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityHint(profile.description)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+
+/// The two questions shown immediately after the feature briefing.
+struct PostFeatureQuestionnaireView: View {
+    let onBackToFeatures: () -> Void
+    let onComplete: () -> Void
+
+    @State private var page = 0
+    @State private var assistanceAnswer: AssistanceAnswer?
+    @State private var selectedAssistanceAreas: Set<AssistanceArea> = []
+
+    private let canvas = Color(red: 227.0 / 255.0, green: 227.0 / 255.0, blue: 227.0 / 255.0)
+    private let blue = Color(red: 0, green: 136.0 / 255.0, blue: 1)
+    private let secondaryText = Color(red: 142.0 / 255.0, green: 142.0 / 255.0, blue: 147.0 / 255.0)
+
+    var body: some View {
+        GeometryReader { geometry in
+            let scale = geometry.size.width / 402
+            let canContinue = page == 0 ? assistanceAnswer != nil : !selectedAssistanceAreas.isEmpty
+            ZStack {
+                canvas
+
+                Capsule()
+                    .fill(blue)
+                    .frame(width: 172 * scale, height: 5 * scale)
+                    .position(x: 108 * scale, y: 72.5 * scale)
+                Capsule()
+                    .fill(page == 1 ? blue : Color(red: 209.0 / 255.0, green: 209.0 / 255.0, blue: 214.0 / 255.0))
+                    .frame(width: 172 * scale, height: 5 * scale)
+                    .position(x: 294 * scale, y: 72.5 * scale)
+
+                Button(action: goBack) {
+                    HStack(spacing: 0) {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 12 * scale, weight: .regular))
+                            .frame(width: 27 * scale, height: 40 * scale)
+                        Text("Prev")
+                            .font(.system(size: 13 * scale, weight: .regular))
+                            .frame(width: 32 * scale)
+                    }
+                    .foregroundStyle(secondaryText)
+                    .frame(height: 40 * scale)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: 42 * scale, y: 114 * scale)
+
+                Text("Tell us about yourself")
+                    .font(.system(size: 16 * scale, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 170 * scale)
+                    .position(x: 201 * scale, y: 113.5 * scale)
+
+                Text(page == 0 ? "1 of 2" : "2 of 2")
+                    .font(.system(size: 12 * scale, weight: .regular))
+                    .foregroundStyle(secondaryText)
+                    .frame(width: 36 * scale)
+                    .position(x: 358 * scale, y: 114 * scale)
+
+                Text(page == 0
+                     ? "Would you like\nassistance during calls?"
+                     : "Where would you like\nassistance during a call?")
+                    .font(.system(size: 32 * scale, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 382 * scale, height: 76 * scale)
+                    .position(x: 200.5 * scale, y: 286 * scale)
+
+                if page == 0 {
+                    answerCard(.yes, y: 407, scale: scale)
+                    answerCard(.no, y: 497, scale: scale)
+                } else {
+                    assistanceCard(.hearing, y: 407, scale: scale)
+                    assistanceCard(.speaking, y: 497, scale: scale)
+                }
+
+                Button(action: continueForward) {
+                    Text(page == 0 ? "Next" : "Continue")
+                        .font(.system(size: 16 * scale, weight: .semibold))
+                        .foregroundStyle(canContinue ? .white : secondaryText)
+                        .frame(width: 343 * scale, height: 51 * scale)
+                        .background(
+                            canContinue ? blue : Color(red: 209.0 / 255.0, green: 209.0 / 255.0, blue: 214.0 / 255.0),
+                            in: RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(!canContinue)
+                .accessibilityHint(canContinue ? "Continue to the next onboarding step." : "Select an option to continue.")
+                .position(x: 200.5 * scale, y: 788.5 * scale)
+            }
+        }
+        .background(canvas)
+        .ignoresSafeArea()
+    }
+
+    private func answerCard(_ answer: AssistanceAnswer, y: CGFloat, scale: CGFloat) -> some View {
+        let isSelected = assistanceAnswer == answer
+        return Button {
+            assistanceAnswer = answer
+        } label: {
+            Text(answer.title)
+                .font(.system(size: 16 * scale, weight: .semibold))
+                .foregroundStyle(.black)
+                .frame(width: 341 * scale, height: 68 * scale)
+                .background(canvas.opacity(0.2), in: RoundedRectangle(cornerRadius: 20 * scale, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
+                        .stroke(isSelected ? blue : Color.white.opacity(0.72), lineWidth: isSelected ? 2 * scale : 1)
+                }
+                .shadow(color: .black.opacity(0.25), radius: 4 * scale, y: 4 * scale)
+                .contentShape(RoundedRectangle(cornerRadius: 20 * scale, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .position(x: 200.5 * scale, y: y * scale)
+    }
+
+    private func assistanceCard(_ area: AssistanceArea, y: CGFloat, scale: CGFloat) -> some View {
+        let isSelected = selectedAssistanceAreas.contains(area)
+        let iconWidth: CGFloat = area == .hearing ? 20 : 26
+        let labelGap: CGFloat = area == .hearing ? 9 : 6
+
+        return Button {
+            if isSelected {
+                selectedAssistanceAreas.remove(area)
+            } else {
+                selectedAssistanceAreas.insert(area)
+            }
+        } label: {
+            HStack(spacing: 0) {
+                Image(systemName: area.symbol)
+                    .font(.system(size: 22 * scale, weight: .regular))
+                    .foregroundStyle(.black)
+                    .frame(width: iconWidth * scale, height: 24 * scale)
+                Spacer().frame(width: labelGap * scale)
+                Text(area.title)
+                    .font(.system(size: 16 * scale, weight: .medium))
+                    .foregroundStyle(.black)
+                Spacer(minLength: 0)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14 * scale, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 30 * scale, height: 30 * scale)
+                        .background(blue, in: Circle())
+                }
+            }
+            .padding(.leading, 25 * scale)
+            .padding(.trailing, 20 * scale)
+            .frame(width: 341 * scale, height: 68 * scale)
+            .background(canvas.opacity(0.2), in: RoundedRectangle(cornerRadius: 20 * scale, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
+                    .stroke(isSelected ? blue : Color.white.opacity(0.72), lineWidth: isSelected ? 2 * scale : 1)
+            }
+            .shadow(color: .black.opacity(0.25), radius: 4 * scale, y: 4 * scale)
+            .contentShape(RoundedRectangle(cornerRadius: 20 * scale, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(area.title)
+        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .position(x: 200.5 * scale, y: y * scale)
+    }
+
+    private func goBack() {
+        if page == 1 {
+            withAnimation(.easeInOut(duration: 0.35)) { page = 0 }
+        } else {
+            onBackToFeatures()
+        }
+    }
+
+    private func continueForward() {
+        guard let assistanceAnswer else { return }
+        if assistanceAnswer == .no {
+            onComplete()
+        } else if page == 0 {
+            withAnimation(.easeInOut(duration: 0.35)) { page = 1 }
+        } else if !selectedAssistanceAreas.isEmpty {
+            onComplete()
+        }
+    }
+}
+
+private enum AssistanceAnswer: Equatable {
+    case yes
+    case no
+
+    var title: String {
+        self == .yes ? "Yes" : "No"
+    }
+}
+
+private enum AssistanceArea: String, Hashable {
+    case hearing
+    case speaking
+
+    var title: String {
+        switch self {
+        case .hearing: "when hearing"
+        case .speaking: "when speaking"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .hearing: "ear"
+        case .speaking: "person.wave.2"
+        }
     }
 }
