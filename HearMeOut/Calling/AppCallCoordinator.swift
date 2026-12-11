@@ -148,10 +148,11 @@ final class AppCallCoordinator: ObservableObject {
         callerName: String,
         callerPhone: String?
     ) {
+        let remoteID: String? = callerId == "pstn" ? nil : callerId
         let viewModel = makeCallViewModel(
             otherPartyDisplayName: callerName,
             phone: callerPhone,
-            remoteUserID: callerId
+            remoteUserID: remoteID
         )
         viewModel.direction = .incoming
         activeCallViewModel = viewModel
@@ -165,10 +166,11 @@ final class AppCallCoordinator: ObservableObject {
     func answerPendingIncomingCall() {
         guard let pending = pendingIncomingCall else { return }
         pendingIncomingCall = nil
+        let remoteID: String? = pending.callerID == "pstn" ? nil : pending.callerID
         let viewModel = makeCallViewModel(
             otherPartyDisplayName: pending.callerName,
             phone: pending.callerPhone,
-            remoteUserID: pending.callerID
+            remoteUserID: remoteID
         )
         viewModel.direction = .incoming
         activeCallViewModel = viewModel
