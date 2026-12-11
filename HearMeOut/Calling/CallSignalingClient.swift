@@ -76,7 +76,7 @@ final class CallSignalingClient {
         self.authTokenProvider = authTokenProvider
     }
 
-    func createCall(target: CallTarget) async throws -> CallCreated {
+    func createCall(target: CallTarget, idempotencyKey: String? = nil) async throws -> CallCreated {
         var request = URLRequest(url: URL(string: "\(baseURL)/calls")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -87,7 +87,11 @@ final class CallSignalingClient {
         case .contact(let id, _):
             calleeId = id
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["calleeId": calleeId])
+        var body: [String: String] = ["calleeId": calleeId]
+        if let idempotencyKey {
+            body["idempotencyKey"] = idempotencyKey
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
         try Self.validate(response, data: data)
@@ -133,6 +137,16 @@ final class CallSignalingClient {
         }
 
         return CallJoinInfo(agoraChannel: agoraChannel, rtcToken: rtcToken, rtmToken: rtmToken, uid: uid)
+    }
+
+    /// Confirms that the callee actually joined Agora after receiving the
+    /// token. The backend uses this to transition ringing -> active.
+    func confirmCallConnected(callId: String) async throws {
+        var request = try await authenticatedRequest(path: "call-connected", method: "POST")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["callId": callId])
+
+        let (data, response) = try await session.data(for: request)
+        try Self.validate(response, data: data)
     }
 
     func renewCallToken(callId: String) async throws -> String {

@@ -34,7 +34,10 @@ final class VoIPCallEngine: CallEngine {
     private var isSpeakerOn = true
     private var agoraSubscription: AnyCancellable?
     private var hasEnded = false
+    private var isIncomingCall = false
     private var tokenRenewalTask: Task<Void, Never>?
+    private var remoteDisconnectTask: Task<Void, Never>?
+    private let remoteDisconnectGracePeriod: UInt64 = 15_000_000_000
 
     init(agora: AgoraService, callKit: CallKitManager, rtm: AgoraRtmService, signaling: CallSignalingClient) {
         self.agora = agora
@@ -66,7 +69,28 @@ final class VoIPCallEngine: CallEngine {
         }
         eventSubject.send(.connecting)
 
-        let call = try await signaling.createCall(target: target)
+        // Reuse one key across transport retries. If the first request reached
+        // the backend but its response was lost, the retry returns the same
+        // call instead of creating a second ringing call.
+        let idempotencyKey = UUID().uuidString
+        var call: CallCreated?
+        for attempt in 0..<2 {
+            do {
+                call = try await signaling.createCall(
+                    target: target,
+                    idempotencyKey: idempotencyKey
+                )
+                break
+            } catch {
+                if attempt == 1 || Task.isCancelled {
+                    throw error
+                }
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+        guard let call else {
+            throw SignalingError.malformedResponse
+        }
         self.callId = call.callId
 
         if !call.pushDelivered {
@@ -102,6 +126,7 @@ final class VoIPCallEngine: CallEngine {
     /// own uid, not this device's.
     func answerIncoming(callId: String) async throws {
         eventSubject.send(.connecting)
+        isIncomingCall = true
         self.callId = callId
 
         let joinInfo = try await signaling.joinCall(callId: callId)
@@ -152,6 +177,8 @@ final class VoIPCallEngine: CallEngine {
     private func finish(notifyBackend: Bool) {
         tokenRenewalTask?.cancel()
         tokenRenewalTask = nil
+        remoteDisconnectTask?.cancel()
+        remoteDisconnectTask = nil
         guard !hasEnded else { return }
         hasEnded = true
         typeAndSpeak.stop()
@@ -168,6 +195,8 @@ final class VoIPCallEngine: CallEngine {
     private func fail(_ message: String) {
         tokenRenewalTask?.cancel()
         tokenRenewalTask = nil
+        remoteDisconnectTask?.cancel()
+        remoteDisconnectTask = nil
         guard !hasEnded else { return }
         hasEnded = true
         typeAndSpeak.stop()
@@ -186,11 +215,32 @@ final class VoIPCallEngine: CallEngine {
             renewAgoraToken()
         case .didJoinChannel:
             callKit.reportConnected()
+            if isIncomingCall, let callId {
+                Task { [weak self] in
+                    do {
+                        try await self?.signaling.confirmCallConnected(callId: callId)
+                    } catch {
+                        self?.fail("The call connected locally but could not be confirmed.")
+                    }
+                }
+            }
             eventSubject.send(.connecting)
         case .remoteUserJoined(let uid):
+            remoteDisconnectTask?.cancel()
+            remoteDisconnectTask = nil
             eventSubject.send(.remoteJoined(uid))
         case .remoteUserOffline:
-            finish(notifyBackend: true)
+            remoteDisconnectTask?.cancel()
+            remoteDisconnectTask = Task { [weak self] in
+                do {
+                    try await Task.sleep(nanoseconds: self?.remoteDisconnectGracePeriod ?? 0)
+                } catch {
+                    return
+                }
+                guard let self, !self.hasEnded else { return }
+                self.finish(notifyBackend: true)
+            }
+            eventSubject.send(.reconnecting)
         case .connectionStateChanged(let state, let reason):
             if state == .reconnecting {
                 eventSubject.send(.reconnecting)
@@ -221,7 +271,7 @@ final class VoIPCallEngine: CallEngine {
                     }
                     let token = try await self.signaling.renewCallToken(callId: callId)
                     guard !self.hasEnded else { return }
-                    self.agora.renewToken(token)
+                    try self.agora.renewToken(token)
                     return
                 } catch {
                     if Task.isCancelled || self.hasEnded { return }

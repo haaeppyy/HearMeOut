@@ -72,12 +72,13 @@ final class AppCallCoordinator: ObservableObject {
             self?.registerIncomingCall(callId) ?? false
         }
 
-        pushKit.onIncomingCallAnswered = { [weak self] callId, callerId, callerName, callerPhone in
+        pushKit.onIncomingCallAnswered = { [weak self] callId, callerId, callerName, callerPhone, completion in
             self?.handleIncomingCallAnswered(
                 callId: callId,
                 callerId: callerId,
                 callerName: callerName,
-                callerPhone: callerPhone
+                callerPhone: callerPhone,
+                completion: completion
             )
         }
 
@@ -87,8 +88,13 @@ final class AppCallCoordinator: ObservableObject {
         // call has one, a declined-before-answering call doesn't), and
         // tell the backend the call ended if it was never answered.
         callKit.onCallEndedByCallKit = { [weak self] uuid in
-            self?.activeCallViewModel?.endCall()
+            self?.activeCallViewModel?.handleCallKitEnded()
             self?.pushKit.handleCallEnded(uuid: uuid)
+        }
+
+        callKit.onProviderReset = { [weak self] in
+            self?.activeCallViewModel?.handleCallKitReset()
+            self?.pushKit.handleProviderReset()
         }
     }
 
@@ -123,6 +129,13 @@ final class AppCallCoordinator: ObservableObject {
         phone: String? = nil,
         remoteUserID: String? = nil
     ) -> CallViewModel {
+        // One coordinator owns one live CallKit/Agora session. Returning the
+        // existing model keeps a second tap from replacing the active engine
+        // and its shared CallKit callbacks.
+        if let activeCallViewModel {
+            return activeCallViewModel
+        }
+
         let viewModel = makeCallViewModel(
             otherPartyDisplayName: target.displayName,
             phone: phone,
@@ -146,8 +159,18 @@ final class AppCallCoordinator: ObservableObject {
         callId: String,
         callerId: String,
         callerName: String,
-        callerPhone: String?
+        callerPhone: String?,
+        completion: @escaping (Bool) -> Void
     ) {
+        guard activeCallViewModel == nil else {
+            // A second device/call answered while this device was already in
+            // a call. Keep the existing media session and close this pending
+            // call on the server.
+            Task { try? await signaling.endCall(callId: callId, outcome: .declined) }
+            completion(false)
+            return
+        }
+
         let viewModel = makeCallViewModel(
             otherPartyDisplayName: callerName,
             phone: callerPhone,
@@ -155,7 +178,7 @@ final class AppCallCoordinator: ObservableObject {
         )
         viewModel.direction = .incoming
         activeCallViewModel = viewModel
-        viewModel.answerIncomingCall(callId: callId)
+        viewModel.answerIncomingCall(callId: callId, completion: completion)
     }
 
     func clearActiveCall() {
@@ -165,6 +188,12 @@ final class AppCallCoordinator: ObservableObject {
     func answerPendingIncomingCall() {
         guard let pending = pendingIncomingCall else { return }
         pendingIncomingCall = nil
+
+        guard activeCallViewModel == nil else {
+            Task { try? await signaling.endCall(callId: pending.id, outcome: .declined) }
+            return
+        }
+
         let viewModel = makeCallViewModel(
             otherPartyDisplayName: pending.callerName,
             phone: pending.callerPhone,

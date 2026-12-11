@@ -46,7 +46,10 @@ serve(async (req) => {
     const { error: updateError } = await supabase
       .from("calls")
       .update({ status: "missed", ended_at: new Date().toISOString() })
-      .in("id", callIds);
+      .in("id", callIds)
+      // A call can be answered after the stale-row query but before this
+      // update. Never overwrite that concurrent ringing -> active transition.
+      .eq("status", "ringing");
 
     if (updateError) {
       console.error("[Cleanup] Failed to update stale calls:", updateError);

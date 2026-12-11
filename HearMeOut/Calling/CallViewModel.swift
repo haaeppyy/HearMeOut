@@ -88,7 +88,17 @@ final class CallViewModel: ObservableObject, Identifiable {
     /// Guards against emitting the summary twice — the engine's end event and
     /// the user's own "hang up" can both arrive for the same call.
     private var hasFinished = false
+    /// Guards the whole termination path. Every termination source (local
+    /// hang-up, CallKit, timeout, remote status, engine failure, or token
+    /// failure) must converge here so teardown happens once.
+    private var terminationStarted = false
     private var ringTimeoutTask: Task<Void, Never>?
+
+    private enum TerminationCleanup {
+        case terminateEngine
+        case alreadyPerformed
+        case remote
+    }
 
     /// Dependency-injected initializer for testing or when the full stack
     /// is assembled externally.
@@ -131,22 +141,20 @@ final class CallViewModel: ObservableObject, Identifiable {
         startedAt = Date()
         connectedAt = nil
         hasFinished = false
+        terminationStarted = false
         callState = .connecting
         ringTimeoutTask?.cancel()
         ringTimeoutTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 45_000_000_000)
             guard !Task.isCancelled, let self, self.direction == .outgoing,
                   self.connectedAt == nil, self.callState != .ended else { return }
-            self.engine?.end()
-            self.callState = .ended
-            self.finish(outcome: .cancelled)
+            self.terminate(outcome: .cancelled, state: .ended)
         }
         Task {
             guard await AVAudioApplication.requestRecordPermission() else {
                 isMicrophoneError = true
                 errorMessage = "Microphone access is required for calls."
-                callState = .failed(errorMessage!)
-                finish(outcome: .failed)
+                terminate(outcome: .failed, state: .failed(errorMessage!))
                 return
             }
             do {
@@ -154,21 +162,30 @@ final class CallViewModel: ObservableObject, Identifiable {
             } catch {
                 isMicrophoneError = false
                 errorMessage = error.localizedDescription
-                callState = .failed(error.localizedDescription)
-                finish(outcome: .failed)
+                terminate(outcome: .failed, state: .failed(error.localizedDescription))
             }
         }
     }
 
     func endCall() {
-        guard callState != .idle, callState != .ended else { return }
-        engine?.end()
-        captionService.stop()
-        callState = .ended
         // We hung up. If the call had not connected yet, that is a cancelled
         // call on this side — the callee's side is a missed one, which the
         // server records and the history reconcile picks up.
-        finish(outcome: connectedAt == nil ? .cancelled : .completed)
+        terminate(
+            outcome: connectedAt == nil ? .cancelled : .completed,
+            state: .ended
+        )
+    }
+
+    /// CallKit uses the same idempotent termination path as the in-app hang-up.
+    func handleCallKitEnded() {
+        endCall()
+    }
+
+    /// CallKit reset has already torn down the provider, but the app still
+    /// needs to release its engine, timers, captions, backend state, and UI.
+    func handleCallKitReset() {
+        endCall()
     }
 
     /// Applies a server-side state transition received while the caller is
@@ -184,9 +201,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         case "ended": outcome = .completed
         default: return
         }
-        engine?.stopForRemoteEnd()
-        callState = .ended
-        finish(outcome: outcome)
+        terminate(outcome: outcome, state: .ended, cleanup: .remote)
     }
 
     /// Answers an incoming call — called by `AppCallCoordinator` once the
@@ -194,8 +209,14 @@ final class CallViewModel: ObservableObject, Identifiable {
     /// `VoIPCallEngine.answerIncoming`, bypassing `startCall`'s
     /// `signaling.createCall` since the caller already created the call;
     /// this device just needs its own join token.
-    func answerIncomingCall(callId: String) {
-        guard callState == .idle else { return }
+    func answerIncomingCall(
+        callId: String,
+        completion: @escaping (Bool) -> Void = { _ in }
+    ) {
+        guard callState == .idle else {
+            completion(false)
+            return
+        }
 
         let engine = VoIPCallEngine(agora: agora, callKit: callKit, rtm: rtmFactory(), signaling: signaling)
         self.engine = engine
@@ -205,23 +226,25 @@ final class CallViewModel: ObservableObject, Identifiable {
         startedAt = Date()
         connectedAt = nil
         hasFinished = false
+        terminationStarted = false
         direction = .incoming
         callState = .connecting
         Task {
             guard await AVAudioApplication.requestRecordPermission() else {
                 isMicrophoneError = true
                 errorMessage = "Microphone access is required for calls."
-                callState = .failed(errorMessage!)
-                finish(outcome: .failed)
+                terminate(outcome: .failed, state: .failed(errorMessage!))
+                completion(false)
                 return
             }
             do {
                 try await engine.answerIncoming(callId: callId)
+                completion(true)
             } catch {
                 isMicrophoneError = false
                 errorMessage = error.localizedDescription
-                callState = .failed(error.localizedDescription)
-                finish(outcome: .failed)
+                terminate(outcome: .failed, state: .failed(error.localizedDescription))
+                completion(false)
             }
         }
     }
@@ -332,6 +355,9 @@ final class CallViewModel: ObservableObject, Identifiable {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in
                 guard let self else { return }
+                // Teardown can publish a late event. The central termination
+                // path already selected the final outcome, so ignore it.
+                guard !self.terminationStarted else { return }
                 switch event {
                 case .connecting:
                     self.callState = .connecting
@@ -345,21 +371,51 @@ final class CallViewModel: ObservableObject, Identifiable {
                     self.remoteUid = uid
                     self.markConnected()
                 case .ended:
-                    self.callState = .ended
                     // The other side hung up. If it never connected, that is
                     // a missed call on this side.
-                    self.finish(outcome: self.connectedAt == nil ? .missed : .completed)
+                    self.terminate(
+                        outcome: self.connectedAt == nil ? .missed : .completed,
+                        state: .ended,
+                        cleanup: .alreadyPerformed
+                    )
                 case .failed(let message):
-                    self.callState = .failed(message)
                     self.isMicrophoneError = false
                     self.errorMessage = message
-                    self.finish(outcome: .failed)
+                    self.terminate(
+                        outcome: .failed,
+                        state: .failed(message),
+                        cleanup: .alreadyPerformed
+                    )
                 }
             }
             .store(in: &engineCancellables)
     }
 
     // MARK: - Internals
+
+    /// Single idempotent termination path for every end/failure source.
+    private func terminate(
+        outcome: CallOutcome,
+        state: CallState,
+        cleanup: TerminationCleanup = .terminateEngine
+    ) {
+        guard !terminationStarted else { return }
+        terminationStarted = true
+        ringTimeoutTask?.cancel()
+        captionService.stop()
+
+        switch cleanup {
+        case .terminateEngine:
+            engine?.end()
+        case .alreadyPerformed:
+            break
+        case .remote:
+            engine?.stopForRemoteEnd()
+        }
+
+        callState = state
+        finish(outcome: outcome)
+    }
 
     /// Publishes the conversation after it has changed.
     private func publishTranscript() {

@@ -48,6 +48,10 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// CallKit in-call UI, provider reset, etc.). The view model uses this to sync UI.
     var onCallEndedByCallKit: ((UUID) -> Void)?
 
+    /// Invoked after CallKit resets its provider. The coordinator must clean
+    /// up any active media and pending incoming-call state.
+    var onProviderReset: (() -> Void)?
+
     /// Surfaced when a CallKit transaction is rejected by the OS (e.g. stale call
     /// state). The view model shows this so failures are visible, not silent.
     var onCallKitError: ((String) -> Void)?
@@ -55,7 +59,9 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     /// Fired when the user answers an incoming call from the CallKit UI —
     /// the view model uses this to actually join Agora, since CallKit only
     /// knows about the call's existence, not how to join its media.
-    var onAnswerCall: ((UUID, @escaping () -> Void) -> Bool)?
+    /// The owner completes this after it has obtained the callee token and
+    /// successfully initiated the media join.
+    var onAnswerCall: ((UUID, @escaping (Bool) -> Void) -> Void)?
 
     override init() {
         // Provider name comes from the app (CFBundleDisplayName); localizedName
@@ -185,6 +191,8 @@ final class CallKitManager: NSObject, CXProviderDelegate {
 
     func providerDidReset(_ provider: CXProvider) {
         print("[CallKit] providerDidReset")
+        onTeardownMedia?()
+        onProviderReset?()
         activeCallUUID = nil
         outgoingCallUUID = nil
     }
@@ -224,12 +232,19 @@ final class CallKitManager: NSObject, CXProviderDelegate {
     // MARK: - CXProviderDelegate stubs for interactions we don't support yet
 
     func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        // Fulfilled immediately (standard pattern — audio comes up properly
-        // via didActivate regardless of exactly when fulfill() is called);
-        // the actual Agora join happens async via onAnswerCall, since
-        // CallKit itself has no concept of "join this specific channel."
-        if onAnswerCall?(action.callUUID, { action.fail() }) == true {
-            action.fulfill()
+        // CallKit must not be told that the answer succeeded before the app
+        // has obtained credentials and initiated the media join.
+        guard let onAnswerCall else {
+            action.fail()
+            return
+        }
+
+        onAnswerCall(action.callUUID) { success in
+            if success {
+                action.fulfill()
+            } else {
+                action.fail()
+            }
         }
     }
 

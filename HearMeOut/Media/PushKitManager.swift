@@ -29,7 +29,7 @@ final class PushKitManager: NSObject {
     /// Fired once the user answers from the CallKit UI, with enough info
     /// for whoever owns call-engine lifecycle (`CallViewModel`) to actually
     /// join the call.
-    var onIncomingCallAnswered: ((_ callId: String, _ callerId: String, _ callerName: String, _ callerPhone: String?) -> Void)?
+    var onIncomingCallAnswered: ((_ callId: String, _ callerId: String, _ callerName: String, _ callerPhone: String?, _ completion: @escaping (Bool) -> Void) -> Void)?
 
     /// Lets the app-wide coordinator deduplicate a PushKit arrival against a
     /// Realtime delivery before either route presents CallKit.
@@ -41,15 +41,20 @@ final class PushKitManager: NSObject {
         super.init()
 
         registry.delegate = self
-        callKit.onAnswerCall = { [weak self] uuid, fail in
+        callKit.onAnswerCall = { [weak self] uuid, completion in
             guard let self, let pending = self.pendingCalls[uuid] else {
                 print("[PushKit] Answer requested for unknown pending call \(uuid)")
-                fail()
-                return false
+                completion(false)
+                return
             }
             self.pendingCalls.removeValue(forKey: uuid)
-            self.onIncomingCallAnswered?(pending.callId, pending.callerId, pending.callerName, pending.callerPhone)
-            return true
+            self.onIncomingCallAnswered?(
+                pending.callId,
+                pending.callerId,
+                pending.callerName,
+                pending.callerPhone,
+                completion
+            )
         }
         // Deliberately NOT wiring callKit.onCallEndedByCallKit here — it's
         // a single closure property, and CallViewModel/AppCallCoordinator
@@ -69,6 +74,16 @@ final class PushKitManager: NSObject {
         guard let pending = pendingCalls[uuid] else { return }
         Task { try? await signaling.endCall(callId: pending.callId, outcome: .declined) }
         pendingCalls.removeValue(forKey: uuid)
+    }
+
+    /// CallKit can reset without sending an individual end action. End every
+    /// unanswered pending call so the backend does not leave them ringing.
+    func handleProviderReset() {
+        let pending = Array(pendingCalls.values)
+        pendingCalls.removeAll()
+        for call in pending {
+            Task { try? await signaling.endCall(callId: call.callId, outcome: .declined) }
+        }
     }
 
     func handleCallStoppedRinging(callId: String) {
@@ -178,7 +193,14 @@ extension PushKitManager: PKPushRegistryDelegate {
 
         let callerName = payload.dictionaryPayload["callerName"] as? String ?? "HearMeOut user"
         let callerPhone = payload.dictionaryPayload["callerPhone"] as? String
-        _ = onIncomingCallReceived?(callId)
+        // Realtime and PushKit can deliver the same call. Only the first
+        // delivery is allowed to create a CallKit call; the duplicate still
+        // completes PushKit promptly but does not present another call UI.
+        let shouldPresent = onIncomingCallReceived?(callId) ?? true
+        guard shouldPresent else {
+            completion()
+            return
+        }
         receiveIncomingCall(
             callId: callId,
             callerId: callerId,

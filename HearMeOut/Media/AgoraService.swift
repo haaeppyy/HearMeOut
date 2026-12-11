@@ -80,10 +80,22 @@ final class AgoraService: NSObject {
         engine.leaveChannel(nil)
     }
 
-    func renewToken(_ token: String) {
+    enum AgoraServiceError: LocalizedError {
+        case tokenRenewalFailed(Int32)
+
+        var errorDescription: String? {
+            switch self {
+            case .tokenRenewalFailed(let code):
+                return "Agora token renewal failed (code \(code))."
+            }
+        }
+    }
+
+    func renewToken(_ token: String) throws {
         let result = engine.renewToken(token)
         if result != 0 {
             print("[Agora] renewToken failed: \(result)")
+            throw AgoraServiceError.tokenRenewalFailed(result)
         }
     }
 

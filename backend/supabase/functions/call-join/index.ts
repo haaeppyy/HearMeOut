@@ -103,6 +103,9 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "No callee UID for this call" }), { status: 409 });
     }
     uid = call.callee_agora_uid;
+  } else if (call.callee_agora_uid) {
+    // A second answer attempt reuses the UID reserved by the first one.
+    uid = call.callee_agora_uid;
   } else {
     let candidate: number;
     do {
@@ -144,6 +147,44 @@ serve(async (req) => {
         return new Response(JSON.stringify({ error: "Call not found" }), { status: 404 });
       }
       if (current.status !== "active") {
+        return new Response(JSON.stringify({ error: "This call is no longer active" }), { status: 410 });
+      }
+      if (!current.callee_agora_uid) {
+        return new Response(JSON.stringify({ error: "No callee UID for this call" }), { status: 409 });
+      }
+      uid = current.callee_agora_uid;
+    }
+  }
+
+  // Reserve the callee UID, but do not claim the call is active yet. The
+  // client must confirm that Agora actually joined before /call-connected
+  // moves ringing -> active.
+  if (call.status === "ringing" && !call.callee_agora_uid) {
+    const { data: reservedCall, error: reserveError } = await supabase
+      .from("calls")
+      .update({ callee_agora_uid: uid })
+      .eq("id", callId)
+      .eq("status", "ringing")
+      .is("callee_agora_uid", null)
+      .select("callee_agora_uid")
+      .maybeSingle();
+
+    if (reserveError) {
+      console.error("[CallJoin] Failed to reserve callee UID:", reserveError);
+      return new Response(JSON.stringify({ error: "Failed to join call" }), { status: 500 });
+    }
+
+    if (!reservedCall) {
+      const { data: current, error: refetchError } = await supabase
+        .from("calls")
+        .select("status, callee_agora_uid")
+        .eq("id", callId)
+        .single();
+
+      if (refetchError || !current) {
+        return new Response(JSON.stringify({ error: "Call not found" }), { status: 404 });
+      }
+      if (current.status !== "ringing" && current.status !== "active") {
         return new Response(JSON.stringify({ error: "This call is no longer active" }), { status: 410 });
       }
       if (!current.callee_agora_uid) {

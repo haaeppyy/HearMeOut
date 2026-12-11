@@ -163,8 +163,6 @@
 		72F052984945E01CDE6B5248 /* ContactAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactAvatar.swift; sourceTree = "<group>"; };
 		7622EBB2D98353C91EDA7EAD /* AudioCallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCallView.swift; sourceTree = "<group>"; };
 		781FEA8570B3E90AD34B4475 /* HearMeOutTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HearMeOutTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HearMeOutUITests.swift; sourceTree = "<group>"; };
-		C8A1F4D0B7C24E8A9C3D1F22 /* HearMeOutUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HearMeOutUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A8695F9EA75CE2E588C445E /* TTSSinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TTSSinks.swift; sourceTree = "<group>"; };
 		7B590ADED0A6086E4364F278 /* CommunicationProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunicationProfile.swift; sourceTree = "<group>"; };
 		7BEC00628DE06960AD8CF605 /* Repositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repositories.swift; sourceTree = "<group>"; };
@@ -188,11 +186,13 @@
 		BAD942A8FE8B181666ED41D7 /* ProfileSettingsComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSettingsComponents.swift; sourceTree = "<group>"; };
 		C6A284DD10AD7FB60E4E1D8A /* CallDurationLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallDurationLabel.swift; sourceTree = "<group>"; };
 		C805B04CAB64509AD317B443 /* Secrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Secrets.swift; sourceTree = "<group>"; };
+		C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HearMeOutUITests.swift; sourceTree = "<group>"; };
+		C8A1F4D0B7C24E8A9C3D1F22 /* HearMeOutUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HearMeOutUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C955F00EA6658F302CCA6F31 /* AccountScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountScope.swift; sourceTree = "<group>"; };
 		D214889AE360D5D8EBB7F39C /* PhoneNumber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNumber.swift; sourceTree = "<group>"; };
 		D60CCBC6E7115D0411BC5603 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		D772DE9A2FFC9A9BBD3BDECF /* TranscriptStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptStoreTests.swift; sourceTree = "<group>"; };
-		D81DF622406B99AEEF160D07 /* HearMeOut.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HearMeOut.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D81DF622406B99AEEF160D07 /* HearMeOut.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HearMeOut.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D8E06ED8D0B21D1059B6BDBB /* AppCallCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCallCoordinator.swift; sourceTree = "<group>"; };
 		DC59DA8059E8508C83220214 /* CallState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallState.swift; sourceTree = "<group>"; };
 		DEE9779B45FC6F017491DAA3 /* CallKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallKitManager.swift; sourceTree = "<group>"; };
@@ -411,14 +411,6 @@
 			path = HearMeOutTests;
 			sourceTree = "<group>";
 		};
-		C8A1F4D0B7C24E8A9C3D1F23 /* HearMeOutUITests */ = {
-			isa = PBXGroup;
-			children = (
-				C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */,
-			);
-			path = HearMeOutUITests;
-			sourceTree = "<group>";
-		};
 		B6F14A3A9EEC00D537B7AF78 /* Media */ = {
 			isa = PBXGroup;
 			children = (
@@ -446,6 +438,14 @@
 				C8A1F4D0B7C24E8A9C3D1F22 /* HearMeOutUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		C8A1F4D0B7C24E8A9C3D1F23 /* HearMeOutUITests */ = {
+			isa = PBXGroup;
+			children = (
+				C8A1F4D0B7C24E8A9C3D1F21 /* HearMeOutUITests.swift */,
+			);
+			path = HearMeOutUITests;
 			sourceTree = "<group>";
 		};
 		D8998DC021E5435336536DDC /* Entitlements */ = {
@@ -570,7 +570,6 @@
 						ProvisioningStyle = Automatic;
 					};
 					F9738D1F93CBC6DD022C4F76 = {
-						DevelopmentTeam = H57W4Q745B;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -586,7 +585,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				3F8B5F4039FAF9DAEBC47187 /* XCRemoteSwiftPackageReference "AgoraRtcEngine_iOS" */,
-				287878462B3CDC49D7C5334B /* XCRemoteSwiftPackageReference "GRDB.swift" */,
+				287878462B3CDC49D7C5334B /* XCRemoteSwiftPackageReference "GRDB" */,
 				4B1DF3C2ECC4578DE2B801E9 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -741,7 +740,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = HearMeOut/Entitlements/HearMeOut.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = H57W4Q745B;
+				DEVELOPMENT_TEAM = JXR2627N4T;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = HearMeOut/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -808,7 +807,10 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -828,7 +830,7 @@
 				CODE_SIGN_ENTITLEMENTS = HearMeOut/Entitlements/HearMeOut.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
-				DEVELOPMENT_TEAM = H57W4Q745B;
+				DEVELOPMENT_TEAM = JXR2627N4T;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = HearMeOut/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -889,7 +891,10 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -917,23 +922,6 @@
 			};
 			name = Debug;
 		};
-		CA16B2F7A75253654FB921F4 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				GENERATE_INFOPLIST_FILE = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.echo.EchoSignTests;
-				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HearMeOut.app/HearMeOut";
-			};
-			name = Release;
-		};
 		C8A1F4D0B7C24E8A9C3D1F26 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -953,6 +941,23 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = HearMeOut;
+			};
+			name = Release;
+		};
+		CA16B2F7A75253654FB921F4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.echo.EchoSignTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HearMeOut.app/HearMeOut";
 			};
 			name = Release;
 		};
@@ -998,7 +1003,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		287878462B3CDC49D7C5334B /* XCRemoteSwiftPackageReference "GRDB.swift" */ = {
+		287878462B3CDC49D7C5334B /* XCRemoteSwiftPackageReference "GRDB" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRDB.swift";
 			requirement = {
@@ -1037,7 +1042,7 @@
 		};
 		DD9F28BFAB0FCFAFB5D62AA8 /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 287878462B3CDC49D7C5334B /* XCRemoteSwiftPackageReference "GRDB.swift" */;
+			package = 287878462B3CDC49D7C5334B /* XCRemoteSwiftPackageReference "GRDB" */;
 			productName = GRDB;
 		};
 /* End XCSwiftPackageProductDependency section */

@@ -23,6 +23,7 @@ const MAX_CALLS_PER_MINUTE = 10; // spam/harassment guard, not just cost control
 
 interface CreateCallRequest {
   calleeId: string;
+  idempotencyKey?: string;
 }
 
 serve(async (req) => {
@@ -50,9 +51,13 @@ serve(async (req) => {
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400 });
   }
-  const { calleeId } = body;
+  const { calleeId, idempotencyKey } = body;
   if (!calleeId || typeof calleeId !== "string") {
     return new Response(JSON.stringify({ error: "calleeId required" }), { status: 400 });
+  }
+  if (idempotencyKey !== undefined &&
+      (typeof idempotencyKey !== "string" || idempotencyKey.length < 1 || idempotencyKey.length > 128)) {
+    return new Response(JSON.stringify({ error: "Invalid idempotencyKey" }), { status: 400 });
   }
   if (calleeId === user.id) {
     return new Response(JSON.stringify({ error: "Cannot call yourself" }), { status: 400 });
@@ -73,6 +78,36 @@ serve(async (req) => {
   }
   if (!callee) {
     return new Response(JSON.stringify({ error: "Callee not found" }), { status: 404 });
+  }
+
+  if (idempotencyKey) {
+    const { data: existingCall, error: existingError } = await supabase
+      .from("calls")
+      .select("id, callee_id, agora_channel, agora_rtc_token, agora_rtm_token, caller_agora_uid, status")
+      .eq("caller_id", user.id)
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+
+    if (existingError) {
+      console.error("[Calls] Idempotency lookup failed:", existingError);
+      return new Response(JSON.stringify({ error: "Failed to check existing call" }), { status: 500 });
+    }
+    if (existingCall) {
+      if (existingCall.callee_id !== calleeId) {
+        return new Response(JSON.stringify({ error: "Idempotency key belongs to another callee" }), { status: 409 });
+      }
+      if (!existingCall.agora_rtc_token || !existingCall.agora_rtm_token || !existingCall.caller_agora_uid) {
+        return new Response(JSON.stringify({ error: "Existing call cannot be safely retried" }), { status: 409 });
+      }
+      return new Response(JSON.stringify({
+        callId: existingCall.id,
+        agoraChannel: existingCall.agora_channel,
+        rtcToken: existingCall.agora_rtc_token,
+        rtmToken: existingCall.agora_rtm_token,
+        uid: existingCall.caller_agora_uid,
+        pushDelivered: true,
+      }), { headers: { "Content-Type": "application/json" } });
+    }
   }
 
   // Check if caller is blocked by callee
@@ -137,6 +172,9 @@ serve(async (req) => {
       call_type: "voip",
       status: blocked ? "missed" : "ringing",
       agora_channel: agoraChannel,
+      idempotency_key: idempotencyKey ?? null,
+      agora_rtc_token: rtcToken,
+      agora_rtm_token: rtmToken,
       caller_agora_uid: uid,
       caller_display_name: callerDisplayName,
       caller_phone: callerPhone,
