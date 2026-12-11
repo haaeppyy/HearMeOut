@@ -203,19 +203,20 @@ final class AppCallCoordinator: ObservableObject {
         // The server snapshots the caller's name and number onto the call
         // when it is created, so the phone can show who is calling without
         // being able to read anyone else's profile.
-        let callerName = call.callerDisplayName ?? "HearMeOut user"
+        let callerName = call.callerDisplayName ?? call.callerPhone ?? "HearMeOut user"
+        let callerId = call.callerID?.uuidString ?? "pstn"
 
         #if targetEnvironment(simulator)
         pendingIncomingCall = PendingIncomingCall(
             id: callId,
-            callerID: call.callerID.uuidString,
+            callerID: callerId,
             callerName: callerName,
             callerPhone: call.callerPhone
         )
         #else
         pushKit.receiveIncomingCall(
             callId: callId,
-            callerId: call.callerID.uuidString,
+            callerId: callerId,
             callerName: callerName,
             callerPhone: call.callerPhone
         )

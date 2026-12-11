@@ -10,6 +10,10 @@ project_id = "backend"
 [functions.cleanup]
 verify_jwt = false
 
+# Vobiz webhooks authenticate with VOBIZ_WEBHOOK_KEY rather than a Supabase JWT.
+[functions.pstn-inbound]
+verify_jwt = false
+
 [api]
 enabled = true
 # Port to use for the API URL.

@@ -176,7 +176,9 @@ extension PushKitManager: PKPushRegistryDelegate {
             return
         }
 
-        let callerName = payload.dictionaryPayload["callerName"] as? String ?? "HearMeOut user"
+        let callerName = payload.dictionaryPayload["callerName"] as? String
+            ?? payload.dictionaryPayload["callerPhone"] as? String
+            ?? "HearMeOut user"
         let callerPhone = payload.dictionaryPayload["callerPhone"] as? String
         _ = onIncomingCallReceived?(callId)
         receiveIncomingCall(

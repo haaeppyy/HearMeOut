@@ -13,12 +13,13 @@ import Supabase
 final class IncomingCallListener {
     struct IncomingCall: Identifiable, Decodable {
         let id: UUID
-        let callerID: UUID
+        let callerID: UUID?
         /// The caller's name at the time of the call, snapshotted onto the
         /// call row by the server.
         let callerDisplayName: String?
         /// The caller's phone number, for the same reason.
         let callerPhone: String?
+        let callType: String?
         let createdAt: String
         let status: String
 
@@ -27,6 +28,7 @@ final class IncomingCallListener {
             case callerID = "caller_id"
             case callerDisplayName = "caller_display_name"
             case callerPhone = "caller_phone"
+            case callType = "call_type"
             case createdAt = "created_at"
             case status
         }
@@ -103,20 +105,32 @@ final class IncomingCallListener {
                 await withTaskGroup(of: Void.self) { group in
                     group.addTask { @MainActor [weak self] in
                         for await insertion in inserts {
-                            guard let call = try? Self.decode(insertion) else { continue }
-                            self?.onIncomingCall?(call)
+                            do {
+                                let call = try Self.decode(insertion)
+                                self?.onIncomingCall?(call)
+                            } catch {
+                                print("[IncomingCallListener] failed to decode incoming call: \(error.localizedDescription)")
+                            }
                         }
                     }
                     group.addTask { @MainActor [weak self] in
                         for await update in updates {
-                            guard let call = try? Self.decode(update) else { continue }
-                            self?.handleUpdate(call)
+                            do {
+                                let call = try Self.decode(update)
+                                self?.handleUpdate(call)
+                            } catch {
+                                print("[IncomingCallListener] failed to decode call update: \(error.localizedDescription)")
+                            }
                         }
                     }
                     group.addTask { @MainActor [weak self] in
                         for await update in callerUpdates {
-                            guard let call = try? Self.decodeCallerUpdate(update) else { continue }
-                            self?.onOutgoingCallUpdated?(call.id, call.status)
+                            do {
+                                let call = try Self.decodeCallerUpdate(update)
+                                self?.onOutgoingCallUpdated?(call.id, call.status)
+                            } catch {
+                                print("[IncomingCallListener] failed to decode outgoing call update: \(error.localizedDescription)")
+                            }
                         }
                     }
                 }
@@ -136,7 +150,7 @@ final class IncomingCallListener {
             do {
                 let calls: [IncomingCall] = try await client
                     .from("calls")
-                    .select("id, caller_id, caller_display_name, caller_phone, created_at, status")
+                    .select("id,caller_id,caller_phone,caller_display_name,call_type,created_at,status")
                     .eq("callee_id", value: currentUserID.uuidString)
                     .eq("status", value: "ringing")
                     .gte("created_at", value: since)

@@ -19,6 +19,7 @@ const configuredTTL = Number(Deno.env.get("AGORA_TOKEN_TTL") ?? 3600);
 const TOKEN_TTL_SECONDS = Number.isFinite(configuredTTL) && configuredTTL > 0
   ? configuredTTL
   : 3600;
+const PUSH_ENABLED = Deno.env.get("PUSH_ENABLED") === "true";
 const MAX_CALLS_PER_MINUTE = 10; // spam/harassment guard, not just cost control
 
 interface CreateCallRequest {
@@ -150,7 +151,7 @@ serve(async (req) => {
   }
 
   let pushSent = false;
-  if (!blocked) {
+  if (!blocked && PUSH_ENABLED) {
     pushSent = await sendVoipPush(calleeId, {
       callId: call.id,
       channelName: agoraChannel,
