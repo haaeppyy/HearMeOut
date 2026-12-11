@@ -89,7 +89,7 @@ final class VoIPCallEngine: CallEngine {
             }
         }
         guard let call else {
-            throw SignalingError.malformedResponse
+            throw CallSignalingClient.SignalingError.malformedResponse
         }
         self.callId = call.callId
 
