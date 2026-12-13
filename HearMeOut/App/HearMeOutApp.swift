@@ -77,7 +77,9 @@ struct HearMeOutApp: App {
     private static func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
+            // Start calls on the receiver/earpiece. The call screen can
+            // explicitly override this route to the loudspeaker.
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
         } catch {
             assertionFailure("Failed to configure the audio session: \(error)")
         }

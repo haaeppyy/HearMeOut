@@ -34,6 +34,11 @@ final class AgoraService: NSObject {
 
     private let engine: AgoraRtcEngineKit
     private(set) var audioTrackID = -1
+    /// Cached route requested by the call engine. CallKit can reactivate the
+    /// audio session, so activation and join reapply this value.
+    private var speakerphoneEnabled = false
+    private var playbackSilenced = false
+    private var routeChangeObserver: NSObjectProtocol?
 
     /// The id of the data stream used to carry exact text. `-1` means the
     /// stream has not been opened.
@@ -56,6 +61,19 @@ final class AgoraService: NSObject {
         engine = AgoraRtcEngineKit.sharedEngine(withAppId: appID, delegate: nil)
         super.init()
         engine.delegate = self
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] _ in
+            self?.applySpeakerRouteIfNeeded()
+        }
+    }
+
+    deinit {
+        if let routeChangeObserver {
+            NotificationCenter.default.removeObserver(routeChangeObserver)
+        }
     }
 
     // MARK: - Public control
@@ -100,7 +118,25 @@ final class AgoraService: NSObject {
     }
 
     func setSpeakerphone(_ on: Bool) {
-        engine.setDefaultAudioRouteToSpeakerphone(on)
+        speakerphoneEnabled = on
+        applySpeakerRouteIfNeeded()
+    }
+
+    /// Keeps playback frames flowing to captions while optionally silencing
+    /// the same frames before Agora renders them to the device.
+    func setRemoteAudioAudible(_ audible: Bool) {
+        playbackSilenced = !audible
+    }
+
+    private func applySpeakerRouteIfNeeded() {
+        let externalPorts: Set<AVAudioSession.Port> = [
+            .bluetoothA2DP, .bluetoothHFP, .bluetoothLE,
+            .headphones, .usbAudio, .lineOut, .carAudio
+        ]
+        let hasExternalRoute = AVAudioSession.sharedInstance().currentRoute.outputs
+            .contains { externalPorts.contains($0.portType) }
+        guard !hasExternalRoute else { return }
+        engine.setEnableSpeakerphone(speakerphoneEnabled)
     }
 
     /// Capture-caption path: piped playback frames are forwarded so `CaptionService`
@@ -111,7 +147,7 @@ final class AgoraService: NSObject {
             engine.setPlaybackAudioFrameParametersWithSampleRate(
                 Self.sampleRate,
                 channel: Self.channelCount,
-                mode: .readOnly,
+                mode: .readWrite,
                 samplesPerCall: Self.samplesPer10ms
             )
             engine.setAudioFrameDelegate(self)
@@ -251,6 +287,9 @@ final class AgoraService: NSObject {
     /// to enable its audio engine after that activation callback.
     func activateAudio() {
         engine.enableAudio()
+        // CallKit may reactivate the session after Agora joins. Re-assert the
+        // route last requested by the call UI.
+        setSpeakerphone(speakerphoneEnabled)
     }
 
     // MARK: - Teardown
@@ -268,6 +307,7 @@ extension AgoraService: AgoraRtcEngineDelegate {
 
     func rtcEngine(_ engine: AgoraRtcEngineKit, didJoinChannel channel: String, withUid uid: UInt, elapsed: Int) {
         print("[Agora] didJoinChannel: channel=\(channel) uid=\(uid)")
+        applySpeakerRouteIfNeeded()
         eventSubject.send(.didJoinChannel(channel: channel, uid: uid))
     }
 
@@ -383,6 +423,10 @@ extension AgoraService: AgoraAudioFrameDelegate {
         }
         let int16Pointer = buffer.assumingMemoryBound(to: Int16.self)
         onPlaybackPCM?(int16Pointer, Int(frame.samplesPerChannel), Int(frame.channels))
+        if playbackSilenced {
+            let sampleCount = Int(frame.samplesPerChannel) * Int(frame.channels)
+            int16Pointer.assign(repeating: 0, count: sampleCount)
+        }
         return true
     }
 }

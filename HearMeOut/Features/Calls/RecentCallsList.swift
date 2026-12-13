@@ -46,7 +46,7 @@ struct RecentCallsList: View {
             }
         }
         .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
         .padding(.top, 30)
     }
 }

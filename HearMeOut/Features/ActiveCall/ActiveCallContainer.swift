@@ -50,12 +50,15 @@ struct ActiveCallContainer: View {
         }
         .onAppear {
             guard skin == nil else { return }
-            skin = profileStore.defaultCallingInterface == "Text Mode" ? .text : .audio
+            let startsInTextMode = profileStore.defaultCallingInterface == "Text Mode"
+            skin = startsInTextMode ? .text : .audio
+            viewModel.setRemoteAudioAudible(!startsInTextMode)
             // Captions and speech synthesis follow the user's language.
             viewModel.setLanguage(profileStore.language)
         }
         .onChange(of: skin) { _, newSkin in
             viewModel.callMode = newSkin == .text ? "text" : "audio"
+            viewModel.setRemoteAudioAudible(newSkin != .text)
         }
         .alert("Call Setup", isPresented: Binding(
             get: { viewModel.errorMessage != nil },

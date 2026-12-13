@@ -33,25 +33,25 @@ final class TranscriptStore {
     /// they stay dropped once the suppression window has passed.
     private var suppressedCaptionIDs: Set<UUID> = []
 
-    /// Replaces the captions with the current recognition results.
-    ///
-    /// The recogniser replaces the line it is still working on rather than
-    /// adding to it, so the captions are rebuilt from the log rather than
-    /// appended to. Only settled lines are kept; the one being transcribed
-    /// right now is shown separately, live.
+    /// Replaces the captions with the current recognition results. Partial
+    /// and final results keep the same stable ID, so the UI can grow one
+    /// bubble in place and then settle it without duplicating the line.
     func updateCaptions(_ lines: [CaptionService.CaptionLine]) {
         captionSegments = lines.compactMap { line in
-            guard line.isFinal else { return nil }
+            guard !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             guard !suppressedCaptionIDs.contains(line.id) else { return nil }
-            guard !isSuppressed(line.text) else {
+            // Do not permanently suppress a partial result. It may still
+            // diverge from the typed message before recognition settles.
+            guard !line.isFinal || !isSuppressed(line.text) else {
                 suppressedCaptionIDs.insert(line.id)
                 return nil
             }
             return TranscriptSegment(
+                id: line.id,
                 speaker: .them,
                 source: .asr,
                 text: line.text,
-                isFinal: true,
+                isFinal: line.isFinal,
                 timestamp: line.timestamp
             )
         }
@@ -87,16 +87,26 @@ final class TranscriptStore {
 
     /// Whether a caption repeats text that already arrived as exact text.
     private func isSuppressed(_ text: String) -> Bool {
-        let key = Self.normalize(text)
-        guard !key.isEmpty else { return false }
+        let words = Self.words(in: text)
+        guard !words.isEmpty else { return false }
         let now = Date()
         suppressions.removeAll { $0.until <= now }
         return suppressions.contains { entry in
-            let other = Self.normalize(entry.text)
-            guard !other.isEmpty else { return false }
-            // The caption may be a fragment of the typed message, or the
-            // typed message may be a fragment of what was heard.
-            return other.contains(key) || key.contains(other)
+            let typedWords = Self.words(in: entry.text)
+            guard !typedWords.isEmpty else { return false }
+
+            // One- or two-word messages must match exactly. This prevents a
+            // typed "ok" from suppressing words such as "booking" or
+            // "token".
+            if min(words.count, typedWords.count) <= 2 {
+                return words == typedWords
+            }
+
+            // Recognition may return a shorter fragment of a spoken typed
+            // message, but the matching words must remain whole words and in
+            // order. Do not suppress on a loose character substring match.
+            return Self.containsContiguous(words, in: typedWords)
+                || Self.containsContiguous(typedWords, in: words)
         }
     }
 
@@ -104,11 +114,18 @@ final class TranscriptStore {
         segments = (typedSegments + captionSegments).sorted { $0.timestamp < $1.timestamp }
     }
 
-    /// Strips the parts of two messages that cannot tell them apart —
-    /// case, spacing and punctuation.
-    private static func normalize(_ text: String) -> String {
+    private static func words(in text: String) -> [String] {
         text.lowercased()
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .joined()
+            .filter { !$0.isEmpty }
+    }
+
+    private static func containsContiguous(_ needle: [String], in haystack: [String]) -> Bool {
+        guard !needle.isEmpty, needle.count <= haystack.count else { return false }
+        for start in 0...(haystack.count - needle.count) {
+            let end = start + needle.count
+            if Array(haystack[start..<end]) == needle { return true }
+        }
+        return false
     }
 }

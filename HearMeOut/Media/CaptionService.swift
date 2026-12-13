@@ -71,10 +71,14 @@ final class CaptionService: NSObject, ObservableObject {
     private let engine = AVAudioEngine()
     private var recognizer: SFSpeechRecognizer?
 
-    /// Accessed on the main thread for create/endAudio, and on the audio ingest
-    /// queues for append (the pattern Apple's own samples use for mic taps).
+    /// All access is serialized through `recognitionQueue`; task lifecycle
+    /// remains coordinated from the main thread while audio ingestion can
+    /// arrive concurrently from Agora or an AVAudioEngine tap.
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
+    /// All reads and writes of the audio-buffer request happen here. Agora's
+    /// audio callback can arrive while a recognition task is being rotated.
+    private let recognitionQueue = DispatchQueue(label: "echo.captions.request", qos: .userInitiated)
 
     /// Identifies the live recognition task; events from superseded tasks
     /// (cancelled during a restart) are dropped by ID instead of corrupting
@@ -82,10 +86,16 @@ final class CaptionService: NSObject, ObservableObject {
     private var currentTaskID: UUID?
 
     private var restartTimer: Timer?
+    private var retryTimer: Timer?
+    private var partialSilenceTimer: Timer?
+    private var retryAttempt = 0
     private let captureQueue = DispatchQueue(label: "echo.captions.capture", qos: .userInitiated)
 
     // On-device requests are capped at ~1 minute; restart just before then.
     private static let restartInterval: TimeInterval = 55
+    private static let partialSilenceInterval: TimeInterval = 1.2
+    private static let maximumPartialInterval: TimeInterval = 8
+    private static let maximumPartialWords = 25
 
     // MARK: - Helpers
 
@@ -181,7 +191,15 @@ final class CaptionService: NSObject, ObservableObject {
     }
 
     func stop() {
-        onMain { self.stopInternal() }
+        if Thread.isMainThread {
+            stopInternal()
+        } else {
+            // Call finalization needs the flushed lines immediately so the
+            // history coordinator cannot save a pre-stop snapshot.
+            DispatchQueue.main.sync {
+                self.stopInternal()
+            }
+        }
     }
 
     private func startInternal() {
@@ -198,23 +216,35 @@ final class CaptionService: NSObject, ObservableObject {
     private func stopInternal() {
         restartTimer?.invalidate()
         restartTimer = nil
+        retryTimer?.invalidate()
+        retryTimer = nil
+        partialSilenceTimer?.invalidate()
+        partialSilenceTimer = nil
+
+        commitPendingPartial()
+        lines.removeAll { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
         currentTaskID = nil
         recognitionTask?.cancel()
         recognitionTask = nil
 
-        if let request = recognitionRequest {
-            request.endAudio()
+        let request = recognitionQueue.sync {
+            let request = recognitionRequest
+            recognitionRequest = nil
+            return request
         }
-        recognitionRequest = nil
+        request?.endAudio()
 
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
 
         isListening = false
+        retryAttempt = 0
     }
 
     func clear() {
+        partialSilenceTimer?.invalidate()
+        partialSilenceTimer = nil
         lines.removeAll()
     }
 
@@ -264,7 +294,9 @@ final class CaptionService: NSObject, ObservableObject {
         }
 
         captureQueue.async { [weak self] in
-            self?.recognitionRequest?.append(buffer)
+            self?.recognitionQueue.async {
+                self?.recognitionRequest?.append(buffer)
+            }
         }
     }
 
@@ -273,7 +305,9 @@ final class CaptionService: NSObject, ObservableObject {
         let inputNode = engine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
-            self?.recognitionRequest?.append(buffer)
+            self?.recognitionQueue.async {
+                self?.recognitionRequest?.append(buffer)
+            }
         }
         engine.prepare()
         do {
@@ -304,9 +338,6 @@ final class CaptionService: NSObject, ObservableObject {
         let taskID = UUID()
         currentTaskID = taskID
 
-        // Seed an in-flight line so partial results have somewhere to land.
-        lines.append(CaptionLine(text: "", isFinal: false))
-
         return recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
             DispatchQueue.main.async {
@@ -321,8 +352,8 @@ final class CaptionService: NSObject, ObservableObject {
                     if nsError.domain == "kAFAssistantErrorDomain" && nsError.code == 216 {
                         return
                     }
-                    self.reportError(error.localizedDescription)
-                    self.stopInternal()
+                    self.commitPendingPartial()
+                    self.scheduleRecognitionRetry(after: error.localizedDescription)
                     return
                 }
                 guard let result else { return }
@@ -334,7 +365,9 @@ final class CaptionService: NSObject, ObservableObject {
     private func startRecognitionTaskInternal() {
         guard recognizer != nil else { return }
         let request = makeRecognitionRequest()
-        recognitionRequest = request
+        recognitionQueue.sync {
+            recognitionRequest = request
+        }
         recognitionTask = makeTask(with: request)
         scheduleRestartTimer()
     }
@@ -347,42 +380,128 @@ final class CaptionService: NSObject, ObservableObject {
         }
     }
 
-    /// Seamlessly end the current task and open a new one so 60+ second calls
-    /// keep transcribing. The new request is armed *before* the old task is
-    /// cancelled, so capture feeds never target a dead request and no audio is
-    /// lost at the boundary.
+    private func scheduleRecognitionRetry(after message: String) {
+        guard isListening, recognizer != nil else { return }
+        restartTimer?.invalidate()
+        restartTimer = nil
+        retryTimer?.invalidate()
+        retryAttempt = min(retryAttempt + 1, 5)
+        let delay = min(pow(2.0, Double(retryAttempt - 1)) * 0.25, 4.0)
+        print("[Captions] recognition task error: \(message); retrying in \(delay)s")
+
+        currentTaskID = nil
+        recognitionTask = nil
+        let request = recognitionQueue.sync {
+            let request = recognitionRequest
+            recognitionRequest = nil
+            return request
+        }
+        request?.endAudio()
+
+        retryTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            guard let self, self.isListening else { return }
+            self.startRecognitionTaskInternal()
+        }
+    }
+
+    /// End the current request and open a new one while preserving all settled
+    /// lines. New audio is serialized behind the request swap, so it cannot
+    /// append to a request that has already been ended.
     private func restartRecognitionTask() {
         guard isListening, recognizer != nil else { return }
 
+        commitPendingPartial()
+
         let newRequest = makeRecognitionRequest()
-        let oldRequest = recognitionRequest
+        let oldRequest = recognitionQueue.sync {
+            let oldRequest = recognitionRequest
+            recognitionRequest = newRequest
+            return oldRequest
+        }
         let oldTask = recognitionTask
 
-        recognitionRequest = newRequest
         recognitionTask = makeTask(with: newRequest)
 
-        oldTask?.cancel()
         oldRequest?.endAudio()
+        oldTask?.cancel()
 
         scheduleRestartTimer()
+        retryAttempt = 0
     }
 
     private func digest(_ result: SFSpeechRecognitionResult) {
         let text = result.bestTranscription.formattedString
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        retryAttempt = 0
 
         if result.isFinal {
+            partialSilenceTimer?.invalidate()
+            partialSilenceTimer = nil
             if let last = lines.last, !last.isFinal {
                 lines[lines.count - 1] = CaptionLine(id: last.id, text: text, isFinal: true, timestamp: last.timestamp)
             } else {
                 lines.append(CaptionLine(text: text, isFinal: true))
             }
+            // Do not wait for the 55-second timer before accepting the next
+            // utterance. The completed line remains in the transcript while
+            // the new task receives the next sentence.
+            restartRecognitionTask()
         } else if let last = lines.last, !last.isFinal {
             lines[lines.count - 1] = CaptionLine(id: last.id, text: text, isFinal: false, timestamp: last.timestamp)
+            schedulePartialCommit(for: lines[lines.count - 1])
+
+            let wordCount = text.split { $0 == " " || $0 == "\n" }.count
+            let age = Date().timeIntervalSince(last.timestamp)
+            if age >= Self.maximumPartialInterval || wordCount >= Self.maximumPartialWords {
+                restartRecognitionTask()
+            }
+        } else {
+            // Recognition can begin with a partial result after a task
+            // rotation. The line timestamp starts when speech is first seen,
+            // not when the recognition task was created.
+            lines.append(CaptionLine(text: text, isFinal: false, timestamp: Date()))
+            schedulePartialCommit(for: lines[lines.count - 1])
         }
 
         if lines.count > 400 {
             lines.removeFirst(lines.count - 400)
         }
+    }
+
+    /// Commits a partial recognition line after a pause, then rotates the
+    /// recognition request so the next sentence receives a fresh bubble.
+    private func schedulePartialCommit(for line: CaptionLine) {
+        partialSilenceTimer?.invalidate()
+        partialSilenceTimer = Timer.scheduledTimer(
+            withTimeInterval: Self.partialSilenceInterval,
+            repeats: false
+        ) { [weak self] _ in
+            guard let self,
+                  let current = self.lines.last,
+                  current.id == line.id,
+                  !current.isFinal,
+                  current.text == line.text else { return }
+            self.restartRecognitionTask()
+        }
+    }
+
+    /// Converts the current partial line into a settled line. Empty lines are
+    /// discarded instead of becoming blank chat messages.
+    @discardableResult
+    private func commitPendingPartial() -> Bool {
+        guard let last = lines.last, !last.isFinal else { return false }
+        let text = last.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            lines.removeLast()
+            return false
+        }
+        lines[lines.count - 1] = CaptionLine(
+            id: last.id,
+            text: text,
+            isFinal: true,
+            timestamp: last.timestamp
+        )
+        return true
     }
 }
 

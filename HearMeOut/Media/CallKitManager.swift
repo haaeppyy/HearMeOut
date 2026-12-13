@@ -216,7 +216,7 @@ final class CallKitManager: NSObject, CXProviderDelegate {
         try? audioSession.setCategory(
             .playAndRecord,
             mode: .voiceChat,
-            options: [.allowBluetoothHFP, .defaultToSpeaker]
+            options: [.allowBluetoothHFP]
         )
         try? audioSession.setActive(false, options: .notifyOthersOnDeactivation)
     }

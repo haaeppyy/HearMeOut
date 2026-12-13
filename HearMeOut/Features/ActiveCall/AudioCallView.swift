@@ -55,14 +55,14 @@ struct AudioCallView: View {
                 ZStack {
                     AudioCallControl(
                         symbol: viewModel.isSpeakerOn ? "speaker.wave.2.fill" : "speaker.wave.2",
-                        title: "Audio"
+                        title: "Speaker"
                     ) {
                         viewModel.toggleSpeaker()
                     }
                     .position(x: sideButtonCenterX, y: topButtonCenterY + controlHeight / 2 - buttonSize / 2)
 
                     AudioCallControl(
-                        symbol: viewModel.isMuted ? "mic.slash.fill" : "mic.slash",
+                        symbol: viewModel.isMuted ? "mic.slash.fill" : "mic",
                         title: "Mute"
                     ) {
                         viewModel.toggleMute()

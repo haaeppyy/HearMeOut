@@ -20,7 +20,10 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     @Published var inputText = ""
     @Published var isMuted = false
-    @Published var isSpeakerOn = true
+    /// Whether the loudspeaker route is selected. Calls start on the
+    /// receiver/earpiece; the Audio screen's Speaker control enables it.
+    @Published var isSpeakerOn = false
+    @Published var isRemoteAudioAudible = true
     @Published var errorMessage: String?
     @Published var isMicrophoneError: Bool = false
 
@@ -163,7 +166,6 @@ final class CallViewModel: ObservableObject, Identifiable {
     func endCall() {
         guard callState != .idle, callState != .ended else { return }
         engine?.end()
-        captionService.stop()
         callState = .ended
         // We hung up. If the call had not connected yet, that is a cancelled
         // call on this side — the callee's side is a missed one, which the
@@ -237,8 +239,14 @@ final class CallViewModel: ObservableObject, Identifiable {
     }
 
     func toggleSpeaker() {
-        engine?.toggleSpeaker()
-        isSpeakerOn.toggle()
+        let requested = !isSpeakerOn
+        engine?.setSpeakerphone(requested)
+        isSpeakerOn = engine?.isSpeakerOn ?? requested
+    }
+
+    func setRemoteAudioAudible(_ audible: Bool) {
+        isRemoteAudioAudible = audible
+        engine?.setRemoteAudioAudible(audible)
     }
 
     /// Both engines now handle this identically — sender-side synthesis,
@@ -278,7 +286,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         }
 
         captionService.$lines
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] lines in
                 guard let self else { return }
                 self.captionLog = lines
@@ -320,6 +328,8 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     private func subscribe(to engine: CallEngine) {
         engineCancellables.removeAll()
+        isSpeakerOn = engine.isSpeakerOn
+        engine.setRemoteAudioAudible(isRemoteAudioAudible)
 
         // Exact text from the other side, over the data stream.
         engine.textChannel?.onText = { [weak self] text in
@@ -366,6 +376,16 @@ final class CallViewModel: ObservableObject, Identifiable {
         transcriptSegments = transcriptStore.segments
     }
 
+    /// Stops recognition and synchronously rebuilds the transcript from the
+    /// flushed caption lines before the coordinator is allowed to save or
+    /// destroy this call's view model. Every end path goes through `finish`,
+    /// including remote Agora termination and CallKit teardown.
+    private func flushCaptions() {
+        captionService.stop()
+        transcriptStore.updateCaptions(captionService.lines)
+        publishTranscript()
+    }
+
     private func markConnected() {
         callState = .connected
         if connectedAt == nil {
@@ -378,8 +398,10 @@ final class CallViewModel: ObservableObject, Identifiable {
     /// Emits the summary for this call, once.
     private func finish(outcome: CallOutcome) {
         ringTimeoutTask?.cancel()
+        flushCaptions()
         guard !hasFinished else { return }
         hasFinished = true
+        engine?.end()
         let now = Date()
         onCallEnded?(CallSummary(
             callId: callId ?? engine?.callId,

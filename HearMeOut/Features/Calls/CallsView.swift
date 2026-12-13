@@ -85,17 +85,18 @@ struct CallsView: View {
                     header
                         .padding(.top, 8)
 
-                    Spacer()
-
                     if displayedRecentCalls.isEmpty {
+                        Spacer()
                         EmptyCallsState(defaultCallingInterface: defaultCallingInterface)
+                        Spacer()
                     } else {
-                        RecentCallsList(calls: displayedRecentCalls, open: { selectedRecentCall = $0 }) { call in
-                            startCall(to: call.phoneNumber, contact: call.contact)
+                        ScrollView(showsIndicators: false) {
+                            RecentCallsList(calls: displayedRecentCalls, open: { selectedRecentCall = $0 }) { call in
+                                startCall(to: call.phoneNumber, contact: call.contact)
+                            }
                         }
+                        .frame(maxHeight: .infinity)
                     }
-
-                    Spacer()
                 }
 
                 if isSearching && selectedTab == .calls {

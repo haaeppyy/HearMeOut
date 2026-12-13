@@ -29,30 +29,30 @@ struct TextCallView: View {
             VStack(spacing: 0) {
                 header
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if conversation.isEmpty && liveCaption == nil {
-                            Text("What the other person says will appear here as captions.")
-                                .font(.system(size: 14))
-                                .foregroundStyle(.white.opacity(0.45))
-                                .padding(.top, 40)
-                                .padding(.horizontal, 36)
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(conversation) { segment in
+                                CallBubble(text: segment.text, isLocal: segment.speaker == .me)
+                                    .id(segment.id)
+                            }
                         }
-
-                        ForEach(conversation) { segment in
-                            CallBubble(text: segment.text, isLocal: segment.speaker == .me)
-                        }
-
-                        if let liveCaption {
-                            liveCaptionView(liveCaption)
-                        }
+                        .padding(.top, 24)
+                        .padding(.bottom, 22)
+                        .padding(.horizontal, 36)
                     }
-                    .padding(.top, 24)
-                    .padding(.bottom, 22)
-                    .padding(.horizontal, 36)
+                    .frame(maxHeight: .infinity)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: viewModel.transcriptSegments.count) { _, _ in
+                        scrollToLatest(using: proxy)
+                    }
+                    .onChange(of: viewModel.captionLog.last?.id) { _, _ in
+                        scrollToLatest(using: proxy)
+                    }
+                    .onChange(of: conversation.last?.text) { _, _ in
+                        scrollToLatest(using: proxy)
+                    }
                 }
-                .frame(maxHeight: .infinity)
-                .scrollDismissesKeyboard(.interactively)
 
                 if viewModel.isSpeaking {
                     speakingStrip
@@ -162,23 +162,14 @@ struct TextCallView: View {
         viewModel.transcriptSegments
     }
 
-    /// The line currently being transcribed, if there is one.
-    private var liveCaption: CaptionService.CaptionLine? {
-        viewModel.captionLog.last(where: { !$0.isFinal })
-    }
-
-    private func liveCaptionView(_ line: CaptionService.CaptionLine) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("LIVE CAPTIONS")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.45))
-            Text(line.text.isEmpty ? "…" : line.text)
-                .font(.system(size: 16))
-                .foregroundStyle(.white.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
+    private func scrollToLatest(using proxy: ScrollViewProxy) {
+        let target = conversation.last?.id
+        guard let target else { return }
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.18)) {
+                proxy.scrollTo(target, anchor: .bottom)
+            }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(line.text.isEmpty ? "Transcribing" : "Transcribing: \(line.text)")
     }
 
     /// The strip that shows what this user is currently having spoken, with
@@ -251,8 +242,12 @@ struct TextCallView: View {
     private func finish(save: Bool) {
         showsSavePrompt = false
         if save {
-            let segments = conversation
-            viewModel.transcriptProvider = { segments }
+            // Read lazily after `endCall()` flushes any in-progress caption.
+            // Capturing `conversation` here would save the pre-flush snapshot
+            // when the user hangs up in the middle of a sentence.
+            viewModel.transcriptProvider = { [weak viewModel] in
+                viewModel?.transcriptSegments ?? []
+            }
         } else {
             viewModel.transcriptProvider = nil
         }

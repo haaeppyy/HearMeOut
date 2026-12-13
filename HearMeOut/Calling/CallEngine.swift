@@ -58,7 +58,11 @@ protocol CallEngine: AnyObject {
     func end()
     func stopForRemoteEnd()
     func toggleMute()
-    func toggleSpeaker()
+    var isSpeakerOn: Bool { get }
+    /// Applies the requested output route. The engine owns the applied route
+    /// state and the view model reads it back after the request.
+    func setSpeakerphone(_ on: Bool)
+    func setRemoteAudioAudible(_ audible: Bool)
 
     /// Actual current mute state, read back from the engine's
     /// `MicDuckCoordinator` rather than tracked separately by the
