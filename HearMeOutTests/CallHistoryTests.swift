@@ -2,6 +2,10 @@ import Foundation
 import Testing
 @testable import HearMeOut
 
+private func makeCallHistoryTestSignaling() -> CallSignalingClient {
+    CallSignalingClient(baseURL: "http://127.0.0.1") { "test-token" }
+}
+
 /// A finished call has to leave exactly one history row behind, with the
 /// right outcome and — when the user asked for it — a transcript that says
 /// who said what.
@@ -12,7 +16,11 @@ struct CallHistoryTests {
     private func makeStore() throws -> (CallHistoryStore, ContactsStore, AccountScope) {
         let database = try AppDatabase(inMemory: ())
         let scope = AccountScope()
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: makeCallHistoryTestSignaling()
+        )
         let history = CallHistoryStore(
             repository: database.calls,
             scope: scope,
@@ -46,7 +54,9 @@ struct CallHistoryTests {
             startedAt: started,
             connectedAt: connectedAt,
             endedAt: started.addingTimeInterval(60),
-            outcome: outcome
+            outcome: outcome,
+            recordingFilePath: nil,
+            recordingDuration: nil
         )
     }
 
@@ -129,7 +139,11 @@ struct HistoryReconciliationTests {
     private func makeStore() throws -> (CallHistoryStore, ContactsStore) {
         let database = try AppDatabase(inMemory: ())
         let scope = AccountScope()
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: makeCallHistoryTestSignaling()
+        )
         let history = CallHistoryStore(
             repository: database.calls,
             scope: scope,
@@ -164,6 +178,28 @@ struct HistoryReconciliationTests {
             startedAt: started,
             connectedAt: started.addingTimeInterval(5),
             endedAt: started.addingTimeInterval(65)
+        )
+    }
+
+    private func summary(
+        outcome: CallOutcome,
+        callId: String? = "11111111-1111-1111-1111-111111111111",
+        connectedAt: Date? = nil
+    ) -> CallSummary {
+        let started = Date().addingTimeInterval(-60)
+        return CallSummary(
+            callId: callId,
+            otherPartyDisplayName: "Ridhhi",
+            otherPartyPhone: "+919876543210",
+            otherPartyRemoteUserID: "remote-1",
+            direction: .outgoing,
+            callMode: "text",
+            startedAt: started,
+            connectedAt: connectedAt,
+            endedAt: started.addingTimeInterval(60),
+            outcome: outcome,
+            recordingFilePath: nil,
+            recordingDuration: nil
         )
     }
 
@@ -208,11 +244,11 @@ struct HistoryReconciliationTests {
                 TranscriptSegment(speaker: .me, source: .typed, text: "hello", timestamp: started)
             ]
         )
-        #expect(history.calls.first?.savedConversation)
+        #expect(history.calls.first?.savedConversation == true)
 
         history.reconcile(with: [entry()])
         #expect(history.calls.count == 1)
-        #expect(history.calls.first?.savedConversation)
+        #expect(history.calls.first?.savedConversation == true)
         #expect(history.messages(for: history.calls[0].id).map(\.body) == ["hello"])
     }
 

@@ -59,11 +59,13 @@ struct ActiveCallContainer: View {
                 && profileStore.defaultCallingInterface == "Text Mode"
             skin = startsInTextMode ? .text : .audio
             viewModel.setInitialInterface(isTextMode: startsInTextMode)
+            viewModel.setRemoteAudioAudible(!startsInTextMode)
             // Captions and speech synthesis follow the user's language.
             viewModel.setLanguage(profileStore.language)
         }
         .onChange(of: skin) { _, newSkin in
             viewModel.setInterfaceMode(isTextMode: newSkin == .text)
+            viewModel.setRemoteAudioAudible(newSkin != .text)
         }
         .preferredColorScheme(.dark)
     }

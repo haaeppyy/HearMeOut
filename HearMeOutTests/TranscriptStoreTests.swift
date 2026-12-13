@@ -31,11 +31,43 @@ struct TranscriptStoreTests {
         #expect(store.segments.map(\.source) == [.typed, .asr, .typed])
     }
 
-    @Test("A caption that is still being transcribed is not part of the conversation yet")
-    func partialCaptionsAreNotSaved() {
+    @Test("A partial caption appears as a growing conversation bubble")
+    func partialCaptionsAppearInConversation() {
         let store = TranscriptStore()
-        store.updateCaptions([caption("hel", isFinal: false)])
-        #expect(store.segments.isEmpty)
+        let id = UUID()
+        store.updateCaptions([caption("hel", isFinal: false, id: id)])
+        #expect(store.segments.count == 1)
+        #expect(store.segments[0].text == "hel")
+        #expect(store.segments[0].isFinal == false)
+
+        store.updateCaptions([caption("hello", isFinal: true, id: id)])
+        #expect(store.segments.count == 1)
+        #expect(store.segments[0].id == id)
+        #expect(store.segments[0].text == "hello")
+        #expect(store.segments[0].isFinal)
+    }
+
+    @Test("A short typed word does not suppress a larger real caption")
+    func shortTypedWordDoesNotSuppressSubstring() {
+        let store = TranscriptStore()
+        store.appendRemoteText("ok")
+        store.updateCaptions([caption("booking confirmed")])
+
+        #expect(store.segments.count == 2)
+        #expect(store.segments.map(\.text) == ["ok", "booking confirmed"])
+    }
+
+    @Test("A partial echo can reappear when its final text diverges")
+    func partialEchoIsNotPermanentlySuppressed() {
+        let store = TranscriptStore()
+        let id = UUID()
+        store.appendRemoteText("ok")
+        store.updateCaptions([caption("o", isFinal: false, id: id)])
+        #expect(store.segments.count == 2)
+
+        store.updateCaptions([caption("okay, I heard you", isFinal: true, id: id)])
+        #expect(store.segments.count == 2)
+        #expect(store.segments.last?.text == "okay, I heard you")
     }
 
     @Test("A caption that repeats what the other side typed is dropped")

@@ -3,6 +3,10 @@ import GRDB
 import Testing
 @testable import HearMeOut
 
+private func makePersistenceTestSignaling() -> CallSignalingClient {
+    CallSignalingClient(baseURL: "http://127.0.0.1") { "test-token" }
+}
+
 /// Tests for the device-local database: the v2 schema, and the account
 /// re-keying that makes the data account-scoped.
 @Suite("Device-local persistence")
@@ -191,7 +195,11 @@ struct PersistenceTests {
     func contactEditKeepsServerLink() throws {
         let database = try makeDatabase()
         let scope = AccountScope()
-        let store = ContactsStore(repository: database.contacts, scope: scope)
+        let store = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: makePersistenceTestSignaling()
+        )
         scope.adopt("user-abc")
         try database.profiles.save(
             LocalProfileRecord(
@@ -234,7 +242,11 @@ struct PersistenceTests {
     func matchingIgnoresFormatting() throws {
         let database = try makeDatabase()
         let scope = AccountScope()
-        let store = ContactsStore(repository: database.contacts, scope: scope)
+        let store = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: makePersistenceTestSignaling()
+        )
         scope.adopt("user-abc")
         try database.profiles.save(
             LocalProfileRecord(

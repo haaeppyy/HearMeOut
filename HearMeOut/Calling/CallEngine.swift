@@ -20,6 +20,7 @@ enum CallTarget {
 enum CallEngineEvent {
     case connecting
     case ringing
+    case reconnecting
     case connected
     case remoteJoined(UInt)
     case ended
@@ -55,8 +56,13 @@ protocol CallEngine: AnyObject {
 
     func start(target: CallTarget) async throws
     func end()
+    func stopForRemoteEnd()
     func toggleMute()
-    func toggleSpeaker()
+    var isSpeakerOn: Bool { get }
+    /// Applies the requested output route. The engine owns the applied route
+    /// state and the view model reads it back after the request.
+    func setSpeakerphone(_ on: Bool)
+    func setRemoteAudioAudible(_ audible: Bool)
     func startRecording() -> String?
     func stopRecording()
 
