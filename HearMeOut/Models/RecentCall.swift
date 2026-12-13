@@ -24,8 +24,8 @@ struct RecentCall: Identifiable, Equatable {
     let direction: CallDirection
     /// How the call ended.
     var status: CallOutcome
-    var voicemail: String? = nil
     var recordingDuration: TimeInterval? = nil
+    var recordingFilePath: String? = nil
     /// The backend's `calls.id` for this call, when it came from a real call.
     var callSessionID: String?
     /// The other party's user id, when known.
@@ -35,6 +35,13 @@ struct RecentCall: Identifiable, Equatable {
     var connectedAt: Date?
     /// A more specific reason than the status itself, when there is one.
     var endReason: String?
+
+    /// The caller's local contact name, or the number when it is not saved.
+    var displayLabel: String {
+        if let contact { return contact.name }
+        let number = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        return number.isEmpty ? "Unknown number" : number
+    }
 
     /// Whether the call connected, as shown in the history rows.
     var didConnect: Bool? { status.didConnect }
@@ -51,8 +58,8 @@ struct RecentCall: Identifiable, Equatable {
         duration: TimeInterval,
         direction: CallDirection,
         status: CallOutcome = .failed,
-        voicemail: String? = nil,
         recordingDuration: TimeInterval? = nil,
+        recordingFilePath: String? = nil,
         callSessionID: String? = nil,
         remoteUserID: String? = nil,
         connectedAt: Date? = nil,
@@ -69,8 +76,8 @@ struct RecentCall: Identifiable, Equatable {
         self.duration = duration
         self.direction = direction
         self.status = status
-        self.voicemail = voicemail
         self.recordingDuration = recordingDuration
+        self.recordingFilePath = recordingFilePath
         self.callSessionID = callSessionID
         self.remoteUserID = remoteUserID
         self.connectedAt = connectedAt
@@ -94,6 +101,7 @@ extension RecentCall {
             direction: CallDirection(rawValue: record.direction) ?? .outgoing,
             status: record.outcome,
             recordingDuration: record.recordingDurationSeconds.map(TimeInterval.init),
+            recordingFilePath: record.recordingFilePath,
             callSessionID: record.callSessionID,
             remoteUserID: record.remoteUserID,
             connectedAt: record.connectedAt,
@@ -120,6 +128,7 @@ extension RecentCall {
             durationSeconds: max(0, Int(duration)),
             savedConversation: savedConversation,
             recordingDurationSeconds: recordingDuration.map { max(0, Int($0)) },
+            recordingFilePath: recordingFilePath,
             createdAt: date
         )
     }

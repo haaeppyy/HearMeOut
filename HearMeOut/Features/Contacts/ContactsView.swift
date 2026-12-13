@@ -5,7 +5,7 @@ import PhotosUI
 /// The Contacts tab: favourites, the alphabetical directory, and the
 /// new-contact / my-profile entry points.
 struct ContactsView: View {
-    let profileImage: UIImage?
+    @Binding var profileImage: UIImage?
     let contacts: [Contact]
     /// Saves a new or edited contact.
     let onSave: (Contact) -> Void
@@ -13,6 +13,7 @@ struct ContactsView: View {
     let onDelete: (Contact) -> Void
     /// Starts a call to a contact.
     let onCall: (Contact) -> Void
+    @EnvironmentObject private var callHistoryStore: CallHistoryStore
     @State private var isShowingNewContact = false
     @State private var selectedContact: Contact?
     @State private var isShowingMyProfile = false
@@ -143,6 +144,9 @@ struct ContactsView: View {
         .fullScreenCover(item: $selectedContact) { contact in
             ContactDetailView(
                 contact: contact,
+                callHistory: callHistoryStore.calls
+                    .filter { PhoneNumber.matchingKey($0.phoneNumber) == PhoneNumber.matchingKey(contact.phoneNumber) }
+                    .sorted { $0.date > $1.date },
                 close: { selectedContact = nil },
                 update: { updated in
                     onSave(updated)
@@ -161,7 +165,7 @@ struct ContactsView: View {
             )
         }
         .fullScreenCover(isPresented: $isShowingMyProfile) {
-            MyProfileContactDetailView(image: profileImage) {
+            MyProfileContactDetailView(image: $profileImage) {
                 isShowingMyProfile = false
             }
         }

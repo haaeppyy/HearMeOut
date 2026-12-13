@@ -28,6 +28,9 @@ struct CallSummary {
     let endedAt: Date
     /// How it ended.
     let outcome: CallOutcome
+    /// A local recording file created only after the user starts recording.
+    let recordingFilePath: String?
+    let recordingDuration: TimeInterval?
 
     /// How long the call was connected for.
     var duration: TimeInterval {

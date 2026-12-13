@@ -1,29 +1,12 @@
 import SwiftUI
-import PhotosUI
 import UIKit
 
-/// The profile sheet: the user's own details, communication preferences and
-/// the sign-out action.
+/// App settings and the sign-out action.
 struct ProfileView: View {
-    @EnvironmentObject private var profileStore: ProfileStore
     @Binding var profileImage: UIImage?
     let logout: () -> Void
     let dismiss: () -> Void
     @State private var notificationsEnabled = true
-    @State private var isShowingCallModePicker = false
-    @State private var selectedPhoto: PhotosPickerItem?
-
-    private var userName: String { profileStore.displayName }
-    private var userPhoneNumber: String { profileStore.phoneNumber }
-
-    /// The default calling interface, bound to the store so a change is
-    /// written straight through.
-    private var callMode: Binding<String> {
-        Binding(
-            get: { profileStore.defaultCallingInterface },
-            set: { profileStore.setDefaultCallingInterface($0) }
-        )
-    }
 
     var body: some View {
         ZStack {
@@ -44,46 +27,16 @@ struct ProfileView: View {
                         .buttonStyle(.plain)
 
                         Spacer()
+
+                        Text("Settings")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.black)
+
+                        Spacer()
+                        Color.clear.frame(width: 46, height: 46)
                     }
                     .padding(.horizontal, 28)
                     .padding(.top, 20)
-
-                    VStack(spacing: 8) {
-                        ZStack(alignment: .bottomTrailing) {
-                            ProfileAvatar(size: 84, image: profileImage)
-
-                            PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                                Image(systemName: "square.and.pencil")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 23, height: 23)
-                                    .background(Color(uiColor: .systemGray))
-                                    .clipShape(Circle())
-                                    .overlay { Circle().stroke(Color(uiColor: .systemGray6), lineWidth: 2) }
-                            }
-                        }
-                        .onChange(of: selectedPhoto) { _, newPhoto in
-                            Task {
-                                guard let newPhoto,
-                                      let data = try? await newPhoto.loadTransferable(type: Data.self),
-                                      let image = UIImage(data: data) else { return }
-                                await MainActor.run {
-                                    profileImage = image
-                                    persistProfile()
-                                }
-                            }
-                        }
-
-                        Text(userName)
-                            .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(.black)
-                            .padding(.top, 10)
-
-                        Text(userPhoneNumber)
-                            .font(.system(size: 16))
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, -2)
 
                     VStack(spacing: 25) {
                         SettingsCard {
@@ -93,38 +46,14 @@ struct ProfileView: View {
                                 .frame(minHeight: 57)
                         }
 
-                        SettingsSection(title: "Communication", icon: "phone.bubble") {
-                            SettingsRow(title: "My Voice", value: "Voice 1 : Female")
-                            CallModeRow(mode: callMode) {
-                                isShowingCallModePicker = true
-                            }
-                            .popover(
-                                isPresented: $isShowingCallModePicker,
-                                attachmentAnchor: .rect(.bounds),
-                                arrowEdge: .bottom
-                            ) {
-                                CallModePicker(selection: callMode) {
-                                    isShowingCallModePicker = false
-                                }
-                                // Keep the compact iPhone presentation anchored
-                                // to this row rather than adapting to a sheet.
-                                .presentationCompactAdaptation(.popover)
-                            }
-                        }
-
-                        SettingsSection(title: "Usage & Billing", icon: "indianrupeesign.circle") {
-                            SettingsRow(title: "Usage this month")
-                            SettingsRow(title: "Payment History")
-                        }
-
                         SettingsSection(title: "Privacy", icon: "lock.shield") {
-                            SettingsRow(title: "Privacy and Data")
+                            SettingsRow(title: "Privacy and Data", showsDivider: false)
                         }
 
                         SettingsSection(title: "Support", icon: "questionmark.circle") {
                             SettingsRow(title: "Help Center")
                             SettingsRow(title: "Contact Support")
-                            SettingsRow(title: "About")
+                            SettingsRow(title: "About", showsDivider: false)
                         }
 
                         Button(action: logout) {
@@ -145,16 +74,6 @@ struct ProfileView: View {
             }
 
         }
-        .animation(.easeOut(duration: 0.18), value: isShowingCallModePicker)
     }
 
-    private func persistProfile() {
-        do {
-            try profileStore.update { record in
-                record.profileImageData = profileImage?.jpegData(compressionQuality: 0.9)
-            }
-        } catch {
-            print("Unable to save profile: \(error)")
-        }
-    }
 }

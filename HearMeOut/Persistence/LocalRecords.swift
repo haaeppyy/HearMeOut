@@ -14,10 +14,13 @@ struct LocalProfileRecord: Codable, FetchableRecord, PersistableRecord, Identifi
     var name: String
     var phoneNumber: String
     var communicationProfile: String?
+    var callAssistance: String? = nil
+    var voiceSelection: String = "Female - English"
     var defaultCallingInterface: String
     var language: String?
     var profileImageData: Data?
     var hasCompletedOnboarding: Bool
+    var profileSyncPending: Bool = false
     var createdAt: Date
     var updatedAt: Date
 
@@ -27,10 +30,13 @@ struct LocalProfileRecord: Codable, FetchableRecord, PersistableRecord, Identifi
         case name
         case phoneNumber = "phone_number"
         case communicationProfile = "communication_profile"
+        case callAssistance = "call_assistance"
+        case voiceSelection = "voice_selection"
         case defaultCallingInterface = "default_calling_interface"
         case language
         case profileImageData = "profile_image_data"
         case hasCompletedOnboarding = "has_completed_onboarding"
+        case profileSyncPending = "profile_sync_pending"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
@@ -108,6 +114,7 @@ struct RecentCallRecord: Codable, FetchableRecord, PersistableRecord, Identifiab
     var durationSeconds: Int
     var savedConversation: Bool
     var recordingDurationSeconds: Int?
+    var recordingFilePath: String?
     var createdAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -128,6 +135,7 @@ struct RecentCallRecord: Codable, FetchableRecord, PersistableRecord, Identifiab
         case durationSeconds = "duration_seconds"
         case savedConversation = "saved_conversation"
         case recordingDurationSeconds = "recording_duration_seconds"
+        case recordingFilePath = "recording_file_path"
         case createdAt = "created_at"
     }
 

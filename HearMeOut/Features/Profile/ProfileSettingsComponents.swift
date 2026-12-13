@@ -40,6 +40,7 @@ struct SettingsRow: View {
     let title: String
     var value: String? = nil
     var accessory: String = "chevron.right"
+    var showsDivider: Bool = true
 
     var body: some View {
         HStack(spacing: 10) {
@@ -61,9 +62,11 @@ struct SettingsRow: View {
         }
         .frame(minHeight: 57)
         .overlay(alignment: .bottom) {
-            Divider()
-                .opacity(0.65)
-                .padding(.horizontal, 5)
+            if showsDivider {
+                Divider()
+                    .opacity(0.65)
+                    .padding(.horizontal, 5)
+            }
         }
     }
 }

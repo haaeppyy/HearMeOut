@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 /// The per-call detail sheet: who it was, how it went, and the redial and
 /// save-contact actions.
@@ -12,6 +13,10 @@ struct CallDetailView: View {
     @State private var isAddingContact = false
     @State private var isShowingContactCard = false
     @State private var showsSavedItem = false
+    @State private var selectedSavedConversationID: UUID?
+    @State private var audioPlayer: AVAudioPlayer?
+    @State private var isPlayingRecording = false
+    @State private var recordingErrorMessage: String?
 
     init(call: RecentCall, history: [RecentCall], redial: @escaping () -> Void, saveContact: @escaping (Contact) -> Void) {
         self.call = call
@@ -21,13 +26,19 @@ struct CallDetailView: View {
         _contact = State(initialValue: call.contact)
     }
 
-    private var durationText: String {
-        let seconds = max(0, Int(call.duration))
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    /// The featured card always reflects this contact's newest attempt,
+    /// including attempts that ended before connecting.
+    private var latestCall: RecentCall {
+        sortedHistory.first ?? call
+    }
+
+    private var savedConversations: [RecentCall] {
+        let calls = history.contains(where: { $0.id == call.id }) ? history : history + [call]
+        return calls.filter(\.savedConversation).sorted { $0.date > $1.date }
     }
 
     private var hasSavedItem: Bool {
-        !(call.voicemail?.isEmpty ?? true) || call.recordingDuration != nil || call.savedConversation
+        latestCall.recordingDuration != nil || latestCall.savedConversation
     }
 
     private var actionSize: CGFloat { 48 }
@@ -37,10 +48,10 @@ struct CallDetailView: View {
             Color(uiColor: .systemGray6).ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ContactCallAvatar(contact: contact, fallbackName: call.contactName, size: 112)
+                    ContactCallAvatar(contact: contact, fallbackName: call.displayLabel, size: 112)
                         .frame(width: 112, height: 112)
                         .padding(.top, 70)
-                    Text(contact?.name ?? call.contactName)
+                    Text(contact?.name ?? call.displayLabel)
                         .font(.system(size: 28, weight: .semibold))
                         .foregroundStyle(.black)
                         .padding(.top, 18)
@@ -51,10 +62,14 @@ struct CallDetailView: View {
                             .padding(.top, 5)
                     }
 
-                    HStack(spacing: 72) {
-                        detailAction(symbol: "phone", title: "Call", action: redialCall)
+                    HStack(spacing: 40) {
+                        detailAction(symbol: "square.and.arrow.down.fill", title: "Saved Calls") {
+                            selectedSavedConversationID = nil
+                            showsSavedItem = true
+                        }
+                        detailAction(symbol: "phone.fill", title: "Call", action: redialCall)
                         if contact != nil {
-                            detailAction(symbol: "person.crop.circle", title: "Contact Card") {
+                            detailAction(symbol: "person.crop.circle.fill", title: "Contact Card") {
                                 isShowingContactCard = true
                             }
                         } else {
@@ -87,7 +102,7 @@ struct CallDetailView: View {
 
             if isAddingContact {
                 NewContactView(
-                    initialPhoneNumber: contact?.phoneNumber ?? call.contactName,
+                    initialPhoneNumber: contact?.phoneNumber ?? call.phoneNumber,
                     cancel: { isAddingContact = false },
                     save: { newContact in
                         saveContact(newContact)
@@ -111,25 +126,34 @@ struct CallDetailView: View {
         .animation(.easeInOut(duration: 0.22), value: isAddingContact)
         .animation(.easeInOut(duration: 0.22), value: isShowingContactCard)
         .animation(.easeInOut(duration: 0.22), value: showsSavedItem)
+        .onDisappear { audioPlayer?.stop() }
+        .alert("Recording unavailable", isPresented: Binding(
+            get: { recordingErrorMessage != nil },
+            set: { if !$0 { recordingErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { recordingErrorMessage = nil }
+        } message: {
+            Text(recordingErrorMessage ?? "This recording could not be opened.")
+        }
     }
 
     private var callSummaryCard: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(call.date.formatted(date: .abbreviated, time: .omitted))
+                Text(latestCall.date.formatted(date: .abbreviated, time: .omitted))
                     .font(.system(size: 14, weight: .regular))
                 Spacer()
-                Text(call.date.formatted(date: .omitted, time: .shortened))
+                Text(latestCall.date.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 14, weight: .regular))
             }
             HStack(spacing: 5) {
-                Text(call.direction.rawValue)
-                if let didConnect = call.didConnect {
+                Text(latestCall.direction.rawValue)
+                if let didConnect = latestCall.didConnect {
                     Text("·")
-                    Text(didConnect ? durationText : "Didn’t connect")
+                    Text(didConnect ? durationText(for: latestCall.duration) : "Didn’t connect")
                 } else {
                     Text("·")
-                    Text(durationText)
+                    Text(durationText(for: latestCall.duration))
                 }
                 Spacer(minLength: 0)
             }
@@ -140,15 +164,12 @@ struct CallDetailView: View {
             if hasSavedItem {
                 Divider().padding(.top, 13)
                 HStack(spacing: 10) {
-                    if !(call.voicemail?.isEmpty ?? true) {
-                        savedContentAction(symbol: "recordingtape", title: "Voicemail", duration: nil)
-                    }
-                    if let recordingDuration = call.recordingDuration {
+                    if let recordingDuration = latestCall.recordingDuration {
                         savedContentAction(symbol: "record.circle", title: "Call recording", duration: recordingDuration)
                     }
-                    if call.savedConversation {
-                        savedContentAction(symbol: "text.bubble", title: "Saved conversation", duration: nil)
-                    }
+                if latestCall.savedConversation {
+                    savedContentAction(symbol: "text.bubble", title: "Saved conversation", duration: nil)
+                }
                 }
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
                 .padding(.top, 7)
@@ -161,7 +182,7 @@ struct CallDetailView: View {
 
     private var callHistoryCard: some View {
         VStack(spacing: 0) {
-            ForEach(Array(history.sorted { $0.date > $1.date }.enumerated()), id: \.element.id) { index, entry in
+            ForEach(Array(sortedHistory.enumerated()), id: \.element.id) { index, entry in
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(entry.date.formatted(date: .abbreviated, time: .omitted))
@@ -189,14 +210,11 @@ struct CallDetailView: View {
                         } else if entry.recordingDuration != nil {
                             Label("Saved Call", systemImage: "record.circle")
                                 .font(.system(size: 10)).foregroundStyle(.secondary)
-                        } else if !(entry.voicemail?.isEmpty ?? true) {
-                            Label("Voicemail", systemImage: "recordingtape")
-                                .font(.system(size: 10)).foregroundStyle(.secondary)
                         }
                     }
                 }
                 .padding(.vertical, 12)
-                if index < history.count - 1 { Divider() }
+                if index < sortedHistory.count - 1 { Divider() }
             }
         }
         .padding(.horizontal, 20)
@@ -215,8 +233,9 @@ struct CallDetailView: View {
                 Text(title)
                     .font(.system(size: 14, weight: .regular))
                     .foregroundStyle(.black)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .frame(minWidth: 92)
+            .frame(width: actionSize)
         }
         .buttonStyle(.plain)
     }
@@ -261,38 +280,114 @@ struct CallDetailView: View {
             Color.black.opacity(0.18).ignoresSafeArea().onTapGesture { showsSavedItem = false }
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(savedItemTitle).font(.system(size: 18, weight: .semibold))
+                    if selectedSavedConversationID != nil {
+                        Button {
+                            selectedSavedConversationID = nil
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 15, weight: .medium))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text(selectedSavedConversation.map(conversationTitle) ?? "Saved Calls")
+                        .font(.system(size: 18, weight: .semibold))
+                        .lineLimit(1)
                     Spacer()
                     Button { showsSavedItem = false } label: {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .medium))
                     }
+                    .buttonStyle(.plain)
                 }
-                if call.savedConversation {
-                    ForEach(Array(call.transcript.enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.system(size: 15))
+
+                if let conversation = selectedSavedConversation {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            ForEach(Array(conversation.transcript.enumerated()), id: \.offset) { _, line in
+                                Text(line)
+                                    .font(.system(size: 15))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
-                } else if let voicemail = call.voicemail, !voicemail.isEmpty {
-                    Text(voicemail).font(.system(size: 15))
-                } else if let recordingDuration = call.recordingDuration {
-                    Text("\(durationText(for: recordingDuration)) recording")
-                        .font(.system(size: 15)).foregroundStyle(.secondary)
+                } else if savedConversations.isEmpty {
+                    Text("No saved conversations yet.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(savedConversations.enumerated()), id: \.element.id) { index, conversation in
+                                Button {
+                                    selectedSavedConversationID = conversation.id
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(conversation.date.formatted(date: .abbreviated, time: .omitted))
+                                                .font(.system(size: 15, weight: .medium))
+                                                .foregroundStyle(.primary)
+                                            Text(conversation.date.formatted(date: .omitted, time: .shortened))
+                                                .font(.system(size: 13))
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.vertical, 12)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                if index < savedConversations.count - 1 { Divider() }
+                            }
+                        }
+                    }
                 }
+
             }
             .padding(20)
-            .frame(width: 300, alignment: .leading)
+            .frame(width: 320, height: 420, alignment: .leading)
             .background(Color(uiColor: .systemGray6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
     }
 
-    private var savedItemTitle: String {
-        if call.savedConversation { return "Saved conversation" }
-        if call.recordingDuration != nil { return "Call recording" }
-        return "Voicemail"
+    private var selectedSavedConversation: RecentCall? {
+        guard let selectedSavedConversationID else { return nil }
+        return savedConversations.first { $0.id == selectedSavedConversationID }
+    }
+
+    private func conversationTitle(_ conversation: RecentCall) -> String {
+        "\(conversation.date.formatted(date: .abbreviated, time: .omitted)) · \(conversation.date.formatted(date: .omitted, time: .shortened))"
     }
 
     private func durationText(for duration: TimeInterval) -> String {
         let seconds = max(0, Int(duration))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var sortedHistory: [RecentCall] {
+        history.sorted { $0.date > $1.date }
+    }
+
+    private func toggleRecordingPlayback() {
+        if isPlayingRecording {
+            audioPlayer?.pause()
+            isPlayingRecording = false
+            return
+        }
+        if let audioPlayer {
+            isPlayingRecording = audioPlayer.play()
+            return
+        }
+        guard let path = latestCall.recordingFilePath else { return }
+        do {
+            let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+            audioPlayer = player
+            isPlayingRecording = player.play()
+        } catch {
+            recordingErrorMessage = error.localizedDescription
+        }
     }
 
     private func humanDuration(_ duration: TimeInterval) -> String {

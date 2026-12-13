@@ -174,23 +174,6 @@ struct NewContactView: View {
                     .padding(.horizontal, 40)
                     .padding(.top, 20)
 
-                    HStack {
-                        Text("Ringtone")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("Default")
-                            .foregroundStyle(.blue)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
-                    .font(.system(size: 16))
-                    .padding(.horizontal, 22)
-                    .frame(height: 54)
-                    .background(Color(uiColor: .systemGray5).opacity(0.82), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .padding(.horizontal, 40)
-                    .padding(.top, 20)
-
                     ForEach(additionalFields, id: \.self) { field in
                         AdditionalContactField(
                             title: field,

@@ -31,7 +31,7 @@ final class VoIPCallEngine: CallEngine {
     /// The backend's id for this call, once the server has created it.
     var callId: String?
     private let duckCoordinator: MicDuckCoordinator
-    private var isSpeakerOn = true
+    private var isSpeakerOn = false
     private var agoraSubscription: AnyCancellable?
     private var hasEnded = false
 
@@ -147,6 +147,7 @@ final class VoIPCallEngine: CallEngine {
         typeAndSpeak.stop()
         rtm.leave()
         textChannel?.close()
+        agora.stopCallRecording()
         // Leave directly as well as asking CallKit to end. The direct leave
         // covers simulator/no-CallKit paths where no CXEndCallAction arrives.
         agora.leaveChannel()
@@ -161,6 +162,7 @@ final class VoIPCallEngine: CallEngine {
         typeAndSpeak.stop()
         rtm.leave()
         textChannel?.close()
+        agora.stopCallRecording()
         agora.leaveChannel()
         callKit.reportCallFailed()
         if let callId { Task { try? await signaling.endCall(callId: callId) } }
@@ -200,6 +202,10 @@ final class VoIPCallEngine: CallEngine {
         isSpeakerOn.toggle()
         agora.setSpeakerphone(isSpeakerOn)
     }
+
+    func startRecording() -> String? { agora.startCallRecording() }
+
+    func stopRecording() { agora.stopCallRecording() }
 
     func sendTypedText(_ text: String) {
         typeAndSpeak.speak(text)

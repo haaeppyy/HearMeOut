@@ -81,6 +81,17 @@ struct AudioCallView: View {
                         endCall()
                     }
                         .position(x: proxy.size.width / 2, y: endButtonCenterY + controlHeight / 2 - buttonSize / 2)
+
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        AudioCallControl(
+                            symbol: viewModel.isRecording ? "record.circle.fill" : "record.circle",
+                            title: recordingTitle(at: timeline.date),
+                            isEnabled: viewModel.callState == .connected
+                        ) {
+                            viewModel.toggleRecording()
+                        }
+                    }
+                    .position(x: proxy.size.width - sideButtonCenterX, y: endButtonCenterY + controlHeight / 2 - buttonSize / 2)
                 }
             }
             .ignoresSafeArea()
@@ -144,6 +155,11 @@ struct AudioCallView: View {
                     Text(viewModel.otherPartyDisplayName)
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.primary)
+                    if let phone = viewModel.otherPartyPhone {
+                        Text(phone)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Button("Done") { isShowingContactCard = false }
@@ -154,6 +170,12 @@ struct AudioCallView: View {
             .frame(width: 290)
             .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
+    }
+
+    private func recordingTitle(at date: Date) -> String {
+        guard viewModel.isRecording, let started = viewModel.recordingStartedAt else { return "Record" }
+        let seconds = max(0, Int(date.timeIntervalSince(started)))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 }
 
@@ -189,12 +211,6 @@ private struct AudioCallControl: View {
     }
 }
 
-    /// Show the record button based on project decision.
-    /// Currently hidden for v1 — real recording requires consent notice
-    /// to the other party and is deferred to a future version.
-    private var showRecordButton: Bool {
-        false
-    }
 
     // MARK: - VoiceOver Accessibility
     private var voiceOverLabels: some View {

@@ -63,26 +63,14 @@ final class ContactRepository {
         }
     }
 
-    /// Upserts every incoming contact and removes the ones that are no longer
-    /// in the list.
-    ///
-    /// This replaces the old "delete everything and rewrite it" pattern,
-    /// which threw away rows the app had not loaded — including the cached
-    /// `remote_user_id` link, which is expensive to re-fetch and is lost
-    /// entirely if the app is killed mid-write.
+    /// Adds or refreshes contacts included in an import/sync.
+    /// Omitted contacts are left alone because sync sources can be partial.
     func sync(_ contacts: [LocalContactRecord], profileID: String) throws {
         try db.write { database in
-            let existingIDs = try String.fetchAll(
-                database,
-                sql: "SELECT id FROM local_contact WHERE profile_id = ?",
-                arguments: [profileID]
-            )
-            let incomingIDs = Set(contacts.map(\.id))
-            for id in existingIDs where !incomingIDs.contains(id) {
-                try LocalContactRecord.deleteOne(database, key: id)
-            }
             for contact in contacts {
-                try contact.save(database)
+                var scopedContact = contact
+                scopedContact.profileID = profileID
+                try scopedContact.save(database)
             }
         }
     }
@@ -218,13 +206,33 @@ final class AccountRepository {
                 existing.name = profile.name
                 existing.phoneNumber = profile.phoneNumber
                 existing.communicationProfile = profile.communicationProfile
+                existing.callAssistance = profile.callAssistance ?? existing.callAssistance
+                existing.voiceSelection = profile.voiceSelection
                 existing.defaultCallingInterface = profile.defaultCallingInterface
                 existing.language = profile.language
                 existing.profileImageData = profile.profileImageData ?? existing.profileImageData
+                existing.profileSyncPending = profile.profileSyncPending
                 existing.hasCompletedOnboarding = true
                 existing.remoteUserID = profile.remoteUserID ?? userID
                 existing.updatedAt = profile.updatedAt
                 try existing.update(database)
+
+                // Contacts and calls can still belong to the pre-login local
+                // profile after a prior account adoption. Move them even when
+                // the signed-in profile already exists, otherwise they vanish
+                // from the account-scoped queries as soon as the scope changes.
+                let legacyID = Self.placeholderProfileID
+                if try LocalProfileRecord.fetchOne(database, key: legacyID) != nil {
+                    try database.execute(
+                        sql: "UPDATE local_contact SET profile_id = ? WHERE profile_id = ?",
+                        arguments: [userID, legacyID]
+                    )
+                    try database.execute(
+                        sql: "UPDATE recent_call SET profile_id = ? WHERE profile_id = ?",
+                        arguments: [userID, legacyID]
+                    )
+                    try LocalProfileRecord.deleteOne(database, key: legacyID)
+                }
                 return existing
             }
 
@@ -240,10 +248,15 @@ final class AccountRepository {
                 adopted.name = profile.name.isEmpty ? legacy.name : profile.name
                 adopted.phoneNumber = profile.phoneNumber.isEmpty ? legacy.phoneNumber : profile.phoneNumber
                 adopted.communicationProfile = profile.communicationProfile ?? legacy.communicationProfile
+                adopted.callAssistance = profile.callAssistance ?? legacy.callAssistance
+                adopted.voiceSelection = profile.voiceSelection == "Female - English"
+                    ? (legacy.voiceSelection)
+                    : profile.voiceSelection
                 adopted.defaultCallingInterface = profile.defaultCallingInterface
                 adopted.language = profile.language ?? legacy.language
                 adopted.profileImageData = profile.profileImageData ?? legacy.profileImageData
                 adopted.hasCompletedOnboarding = profile.hasCompletedOnboarding || legacy.hasCompletedOnboarding
+                adopted.profileSyncPending = profile.profileSyncPending || legacy.profileSyncPending
             }
 
             try adopted.insert(database)

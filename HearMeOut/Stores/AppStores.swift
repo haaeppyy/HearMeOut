@@ -70,6 +70,25 @@ final class AppStores: ObservableObject {
     /// of the device: a second phone signing into the same account finds
     /// the profile already filled in and goes straight to the app.
     func loadProfile(for userID: String) async {
+        if let localProfile = profile.profile, localProfile.profileSyncPending {
+            do {
+                let saved = try await signaling.saveProfile(body: [
+                    "display_name": localProfile.name,
+                    "phone": localProfile.phoneNumber
+                ])
+                try profile.apply(serverProfile: saved, userID: userID)
+                try profile.update { $0.profileSyncPending = false }
+            } catch {
+                // Keep the cached edits and retry them the next time the
+                // account profile loads successfully.
+                print("Unable to sync saved profile edits: \(error.localizedDescription)")
+                profile.markProfileUnavailable()
+            }
+            contacts.load()
+            callHistory.load()
+            return
+        }
+
         do {
             let server = try await signaling.fetchProfile()
             try profile.apply(serverProfile: server, userID: userID)
@@ -104,6 +123,18 @@ final class AppStores: ObservableObject {
             "language": language
         ])
         try profile.apply(serverProfile: saved, userID: saved.id)
+        try profile.update { $0.profileSyncPending = false }
+    }
+
+    /// Updates the account name and its phone after any required OTP
+    /// verification has completed.
+    func updateProfile(displayName: String, phone: String) async throws {
+        let saved = try await signaling.saveProfile(body: [
+            "display_name": displayName,
+            "phone": phone
+        ])
+        try profile.apply(serverProfile: saved, userID: saved.id)
+        try profile.update { $0.profileSyncPending = false }
     }
 
     /// Reconciles the call history with the server.

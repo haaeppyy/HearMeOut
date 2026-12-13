@@ -7,9 +7,9 @@ import SwiftUI
 /// text they typed, over the data stream. What this user types is spoken
 /// to them and also sent as exact text.
 ///
-/// The composer stays disabled until the call really connects, and the
-/// "save the conversation?" prompt is asked before the call is ended, so
-/// the transcript is only kept when the user wants it.
+/// The composer stays disabled until the call really connects. The save
+/// choice is shown after the call ends so the transcript is only kept when
+/// the user wants it.
 struct TextCallView: View {
     @ObservedObject var viewModel: CallViewModel
     let contact: Contact?
@@ -19,7 +19,6 @@ struct TextCallView: View {
     let endCall: () -> Void
 
     @State private var reply = ""
-    @State private var showsSavePrompt = false
     @FocusState private var isReplyFocused: Bool
 
     var body: some View {
@@ -31,14 +30,6 @@ struct TextCallView: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        if conversation.isEmpty && liveCaption == nil {
-                            Text("What the other person says will appear here as captions.")
-                                .font(.system(size: 14))
-                                .foregroundStyle(.white.opacity(0.45))
-                                .padding(.top, 40)
-                                .padding(.horizontal, 36)
-                        }
-
                         ForEach(conversation) { segment in
                             CallBubble(text: segment.text, isLocal: segment.speaker == .me)
                         }
@@ -62,9 +53,6 @@ struct TextCallView: View {
 
                 composer.padding(.bottom, 28)
             }
-            .blur(radius: showsSavePrompt ? 5 : 0)
-
-            if showsSavePrompt { savePrompt }
         }
         .preferredColorScheme(.dark)
         .alert("HearMeOut", isPresented: errorBinding) {
@@ -100,7 +88,7 @@ struct TextCallView: View {
                 }
                 Spacer()
                 VStack(spacing: 12) {
-                    Button { showsSavePrompt = true } label: {
+                    Button(action: endCall) {
                         Image(systemName: "phone.fill")
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(.white)
@@ -222,42 +210,6 @@ struct TextCallView: View {
     }
 
     // MARK: - Ending the call
-
-    private var savePrompt: some View {
-        VStack(spacing: 20) {
-            Text("Do you want to save the\nconversation?")
-                .font(.system(size: 16, weight: .semibold))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.black)
-            HStack(spacing: 7) {
-                Button("No") { finish(save: false) }
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color.black.opacity(0.11), in: Capsule())
-                Button("Yes") { finish(save: true) }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color.blue, in: Capsule())
-            }
-            .font(.system(size: 16, weight: .medium))
-        }
-        .padding(18)
-        .frame(width: 272)
-        .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: .black.opacity(0.22), radius: 28, y: 14)
-    }
-
-    /// Ends the call, keeping the transcript only if the user asked for it.
-    private func finish(save: Bool) {
-        showsSavePrompt = false
-        if save {
-            let segments = conversation
-            viewModel.transcriptProvider = { segments }
-        } else {
-            viewModel.transcriptProvider = nil
-        }
-        endCall()
-    }
 
     private func sendReply() {
         let message = reply.trimmingCharacters(in: .whitespacesAndNewlines)

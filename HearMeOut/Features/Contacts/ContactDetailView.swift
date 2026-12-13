@@ -1,14 +1,17 @@
 import SwiftUI
+import UIKit
 
 /// The contact detail sheet: photo, quick actions, phone, extra details and
 /// the call history for that contact.
 struct ContactDetailView: View {
     let contact: Contact
+    let callHistory: [RecentCall]
     let close: () -> Void
     let update: (Contact) -> Void
     let delete: (Contact) -> Void
     let startAudioCall: (Contact) -> Void
     @State private var isEditing = false
+    @State private var shareFile: ContactShareFile?
 
     private var additionalDetailRows: [(label: String, value: String)] {
         contact.details
@@ -33,14 +36,13 @@ struct ContactDetailView: View {
                         .padding(.top, 32)
 
                     HStack(spacing: 40) {
-                        ContactQuickAction(symbol: "square.and.arrow.up", title: "Share") { }
+                        ContactQuickAction(symbol: "square.and.arrow.up.fill", title: "Share", action: shareContact)
                         ContactQuickAction(symbol: contact.isFavorite ? "heart.fill" : "heart", title: "Favourite") {
                             var revised = contact
                             revised.isFavorite.toggle()
                             update(revised)
                         }
-                        ContactQuickAction(symbol: "phone", title: "Call") { startAudioCall(contact) }
-                        ContactQuickAction(symbol: "recordingtape", title: "Voicemail") { }
+                        ContactQuickAction(symbol: "phone.fill", title: "Call") { startAudioCall(contact) }
                     }
                     .padding(.top, 28)
 
@@ -68,13 +70,15 @@ struct ContactDetailView: View {
                                 .padding(.vertical, 19)
                             }
                         }
-                        Divider()
-                        Text("Call History")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 24)
-                            .padding(.bottom, 16)
-                        ContactCallHistory()
+                        if !callHistory.isEmpty {
+                            Divider()
+                            Text("Call History")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 24)
+                                .padding(.bottom, 16)
+                            ContactCallHistory(entries: callHistory)
+                        }
                     }
                     .padding(.horizontal, 36)
                     .padding(.top, 40)
@@ -113,7 +117,55 @@ struct ContactDetailView: View {
             }
         }
         .animation(.easeInOut(duration: 0.22), value: isEditing)
+        .sheet(item: $shareFile, onDismiss: removeTemporaryShareFile) { shareFile in
+            ContactActivityView(items: [shareFile.url])
+        }
     }
+
+    private func shareContact() {
+        let nameParts = contact.name.split(separator: " ", maxSplits: 1).map(String.init)
+        let firstName = nameParts.first ?? contact.name
+        let lastName = nameParts.dropFirst().first ?? ""
+        let note = contact.details
+            .filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.value != contact.phoneNumber }
+            .sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
+            .map { "\($0.key): \($0.value)" }
+            .joined(separator: "\n")
+        let lines = [
+            "BEGIN:VCARD",
+            "VERSION:3.0",
+            "N:\(escapeVCard(lastName));\(escapeVCard(firstName));;;",
+            "FN:\(escapeVCard(contact.name))",
+            "TEL;TYPE=CELL:\(escapeVCard(contact.phoneNumber))"
+        ] + (note.isEmpty ? [] : ["NOTE:\(escapeVCard(note))"]) + ["END:VCARD", ""]
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).vcf")
+        do {
+            try lines.joined(separator: "\r\n").write(to: url, atomically: true, encoding: .utf8)
+            // Present from a single identifiable item so SwiftUI creates the
+            // activity controller only after the vCard is ready.
+            shareFile = ContactShareFile(url: url)
+        } catch {
+            shareFile = nil
+        }
+    }
+
+    private func escapeVCard(_ value: String) -> String {
+        value.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: ";", with: "\\;")
+            .replacingOccurrences(of: ",", with: "\\,")
+            .replacingOccurrences(of: "\n", with: "\\n")
+    }
+
+    private func removeTemporaryShareFile() {
+        guard let shareFile else { return }
+        try? FileManager.default.removeItem(at: shareFile.url)
+        self.shareFile = nil
+    }
+}
+
+private struct ContactShareFile: Identifiable {
+    let id = UUID()
+    let url: URL
 }
 
 /// One of the round quick-action buttons under the contact's name.
@@ -137,20 +189,24 @@ private struct ContactQuickAction: View {
     }
 }
 
-/// Placeholder call-history block shown on the contact detail sheet.
+/// Real calls for the contact, using the compact history card layout.
 private struct ContactCallHistory: View {
-    private let entries = [("Outgoing ↗ · 5 mins", "arrow.up.right"), ("Incoming ↙ · 5 mins", "arrow.down.left"), ("Didn't connect", "phone.down")]
+    let entries: [RecentCall]
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 HStack {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Sept 1, 2026").font(.system(size: 18, weight: .medium))
-                        Text(entry.0).font(.system(size: 15)).foregroundStyle(.secondary)
+                        Text(entry.date.formatted(date: .abbreviated, time: .omitted))
+                            .font(.system(size: 18, weight: .medium))
+                        Text(summary(for: entry))
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("11:27 AM").font(.system(size: 17, weight: .medium))
+                    Text(entry.date.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 17, weight: .medium))
                 }
                 .padding(.vertical, 12)
                 if index < entries.count - 1 { Divider() }
@@ -158,6 +214,24 @@ private struct ContactCallHistory: View {
         }
         .padding(.horizontal, 26)
         .background(Color(uiColor: .systemGray5).opacity(0.86), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .frame(width: 353, height: 234)
     }
+
+    private func summary(for call: RecentCall) -> String {
+        let direction = call.direction == .outgoing ? "Outgoing ↗" : "Incoming ↙"
+        guard call.didConnect != false else { return "\(direction) · Didn't connect" }
+        let minutes = max(1, Int((call.duration / 60).rounded()))
+        return "\(direction) · \(minutes) mins"
+    }
+}
+
+
+/// Presents the system share sheet for a generated vCard file.
+private struct ContactActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

@@ -208,12 +208,14 @@ private struct CommunicationOptionCard: View {
 
 /// The two questions shown immediately after the feature briefing.
 struct PostFeatureQuestionnaireView: View {
+    @EnvironmentObject private var profileStore: ProfileStore
     let onBackToFeatures: () -> Void
     let onComplete: () -> Void
 
     @State private var page = 0
     @State private var assistanceAnswer: AssistanceAnswer?
     @State private var selectedAssistanceAreas: Set<AssistanceArea> = []
+    @State private var assistanceSaveError: String?
 
     private let canvas = Color(red: 227.0 / 255.0, green: 227.0 / 255.0, blue: 227.0 / 255.0)
     private let blue = Color(red: 0, green: 136.0 / 255.0, blue: 1)
@@ -300,6 +302,14 @@ struct PostFeatureQuestionnaireView: View {
         }
         .background(canvas)
         .ignoresSafeArea()
+        .alert("Unable to save your assistance choice", isPresented: Binding(
+            get: { assistanceSaveError != nil },
+            set: { if !$0 { assistanceSaveError = nil } }
+        )) {
+            Button("OK", role: .cancel) { assistanceSaveError = nil }
+        } message: {
+            Text(assistanceSaveError ?? "")
+        }
     }
 
     private func answerCard(_ answer: AssistanceAnswer, y: CGFloat, scale: CGFloat) -> some View {
@@ -382,12 +392,24 @@ struct PostFeatureQuestionnaireView: View {
     private func continueForward() {
         guard let assistanceAnswer else { return }
         if assistanceAnswer == .no {
-            onComplete()
+            saveAssistanceChoice("none")
         } else if page == 0 {
             withAnimation(.easeInOut(duration: 0.35)) { page = 1 }
         } else if !selectedAssistanceAreas.isEmpty {
-            onComplete()
+            let choice = AssistanceArea.allCases
+                .filter { selectedAssistanceAreas.contains($0) }
+                .map(\.rawValue)
+                .joined(separator: ",")
+            saveAssistanceChoice(choice)
         }
+    }
+
+    private func saveAssistanceChoice(_ value: String) {
+        guard profileStore.setCallAssistance(value) else {
+            assistanceSaveError = "Your selection could not be saved. Please try again."
+            return
+        }
+        onComplete()
     }
 }
 
@@ -400,7 +422,7 @@ private enum AssistanceAnswer: Equatable {
     }
 }
 
-private enum AssistanceArea: String, Hashable {
+private enum AssistanceArea: String, CaseIterable, Hashable {
     case hearing
     case speaking
 

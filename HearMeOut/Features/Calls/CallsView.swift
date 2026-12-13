@@ -25,6 +25,7 @@ struct CallsView: View {
     @State private var isSearching = false
     @FocusState private var isSearchFieldFocused: Bool
     @State private var selectedRecentCall: RecentCall?
+    @State private var selectedHistoryCallIDs: Set<UUID> = []
     @State private var inviteTarget: InviteTarget?
     @State private var callErrorMessage: String?
 
@@ -47,7 +48,7 @@ struct CallsView: View {
             VStack(spacing: 0) {
                 if selectedTab == .contacts {
                     ContactsView(
-                        profileImage: profileImage,
+                        profileImage: $profileImage,
                         contacts: savedContacts,
                         onSave: { contactsStore.upsert($0) },
                         onDelete: { contactsStore.delete($0) },
@@ -65,8 +66,8 @@ struct CallsView: View {
                                 startCall(to: number)
                             }
                         },
-                        onInvite: { _, number in
-                            inviteTarget = InviteTarget(displayName: number, phoneNumber: number)
+                        onInvite: { displayName, number in
+                            inviteTarget = InviteTarget(displayName: displayName, phoneNumber: number)
                         }
                     )
                     .frame(maxHeight: .infinity)
@@ -74,21 +75,30 @@ struct CallsView: View {
                     header
                         .padding(.top, 8)
 
-                    Spacer()
-
-                    if displayedRecentCalls.isEmpty {
+                    if isSearching {
+                        Spacer(minLength: 0)
+                    } else if displayedRecentCalls.isEmpty {
+                        Spacer(minLength: 0)
                         EmptyCallsState(defaultCallingInterface: defaultCallingInterface)
+                        Spacer(minLength: 0)
                     } else {
-                        RecentCallsList(calls: displayedRecentCalls, open: { selectedRecentCall = $0 }) { call in
-                            startCall(to: call.contactName, contact: call.contact)
-                        }
+                        RecentCallsList(
+                            calls: displayedRecentCalls,
+                            open: { selectedRecentCall = $0 },
+                            redial: { call in startCall(to: call.phoneNumber, contact: call.contact) },
+                            selectedCallIDs: $selectedHistoryCallIDs
+                        )
                     }
-
-                    Spacer()
                 }
 
                 if isSearching && selectedTab == .calls {
                     Color.clear.frame(height: 72)
+                } else if selectedTab == .calls && !selectedHistoryCallIDs.isEmpty {
+                    selectionActions
+                        .padding(.horizontal, 28)
+                        .padding(.top, 8)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     bottomBar
                         .padding(.horizontal, 15)
@@ -145,11 +155,20 @@ struct CallsView: View {
         }
         .animation(.easeOut(duration: 0.2), value: isShowingFilters)
         .animation(.easeInOut(duration: 0.24), value: isShowingProfile)
+        .onAppear(perform: loadProfileImage)
+        .onChange(of: profileStore.profile?.profileImageData) { _, _ in
+            loadProfileImage()
+        }
+        .onChange(of: contactsStore.contacts) { _, _ in
+            callHistoryStore.refreshContacts()
+        }
         .fullScreenCover(item: $selectedRecentCall) { call in
             CallDetailView(
                 call: call,
-                history: recentCalls.filter { $0.phoneNumber == call.phoneNumber },
-                redial: { startCall(to: call.contactName, contact: call.contact) },
+                history: recentCalls.filter {
+                    PhoneNumber.matchingKey($0.phoneNumber) == PhoneNumber.matchingKey(call.phoneNumber)
+                },
+                redial: { startCall(to: call.phoneNumber, contact: call.contact) },
                 saveContact: { contact in
                     contactsStore.upsert(contact)
                     callHistoryStore.link(contact: contact)
@@ -185,8 +204,12 @@ struct CallsView: View {
                 Button {
                     isShowingProfile = true
                 } label: {
-                    ProfileAvatar(size: 40, image: profileImage)
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(.black)
                         .frame(width: 46, height: 46)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay { Circle().stroke(.white.opacity(0.9), lineWidth: 0.8) }
                 }
                 .buttonStyle(.plain)
             }
@@ -225,6 +248,45 @@ struct CallsView: View {
             }
             .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
         }
+    }
+
+    private var selectionActions: some View {
+        HStack(spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    selectedHistoryCallIDs.removeAll()
+                }
+            } label: {
+                Text("Cancel")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay { Capsule().stroke(.white.opacity(0.9), lineWidth: 0.8) }
+                    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+
+            Button(role: .destructive) {
+                let selected = recentCalls.filter { selectedHistoryCallIDs.contains($0.id) }
+                selected.forEach { callHistoryStore.delete(id: $0.id) }
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    selectedHistoryCallIDs.removeAll()
+                }
+            } label: {
+                Text(selectedHistoryCallIDs.count == 1 ? "Delete" : "Delete (\(selectedHistoryCallIDs.count))")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay { Capsule().stroke(.red.opacity(0.12), lineWidth: 0.8) }
+                    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+        }
+        .animation(.easeInOut(duration: 0.18), value: selectedHistoryCallIDs.count)
     }
 
     private var searchBar: some View {
@@ -277,6 +339,12 @@ struct CallsView: View {
         searchText = ""
     }
 
+    private func loadProfileImage() {
+        guard let data = profileStore.profile?.profileImageData,
+              let savedImage = UIImage(data: data) else { return }
+        profileImage = savedImage
+    }
+
     private var matchingContacts: [Contact] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
@@ -286,11 +354,11 @@ struct CallsView: View {
     private var displayedRecentCalls: [RecentCall] {
         switch selectedCallFilter {
         case .all:
-            return recentCalls
+            return recentCalls.sorted { $0.date > $1.date }
         case .missed:
-            return recentCalls.filter { $0.status.countsAsMissed }
-        case .voicemail:
-            return recentCalls.filter { !($0.voicemail?.isEmpty ?? true) }
+            return recentCalls
+                .filter { $0.status.countsAsMissed }
+                .sorted { $0.date > $1.date }
         }
     }
 

@@ -33,7 +33,7 @@ struct ActiveCallContainer: View {
                 AudioCallView(
                     viewModel: viewModel,
                     contact: contact,
-                    showTextMode: { skin = .text },
+                    showTextMode: profileStore.needsCallAssistance ? { skin = .text } : nil,
                     endCall: { viewModel.endCall() }
                 )
             case .text:
@@ -46,15 +46,52 @@ struct ActiveCallContainer: View {
             case nil:
                 Color.black.ignoresSafeArea()
             }
+
+            if viewModel.needsTranscriptSaveDecision {
+                postCallSavePrompt
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .zIndex(3)
+            }
         }
         .onAppear {
             guard skin == nil else { return }
-            skin = profileStore.defaultCallingInterface == "Text Mode" ? .text : .audio
+            let startsInTextMode = profileStore.needsCallAssistance
+                && profileStore.defaultCallingInterface == "Text Mode"
+            skin = startsInTextMode ? .text : .audio
+            viewModel.setInitialInterface(isTextMode: startsInTextMode)
             // Captions and speech synthesis follow the user's language.
             viewModel.setLanguage(profileStore.language)
         }
         .onChange(of: skin) { _, newSkin in
-            viewModel.callMode = newSkin == .text ? "text" : "audio"
+            viewModel.setInterfaceMode(isTextMode: newSkin == .text)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var postCallSavePrompt: some View {
+        ZStack {
+            Color.black.opacity(0.28).ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text("Do you want to save the\nconversation?")
+                    .font(.system(size: 16, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.black)
+                HStack(spacing: 7) {
+                    Button("No") { viewModel.resolveTranscriptSaveDecision(save: false) }
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.black.opacity(0.11), in: Capsule())
+                    Button("Yes") { viewModel.resolveTranscriptSaveDecision(save: true) }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.blue, in: Capsule())
+                }
+                .font(.system(size: 16, weight: .medium))
+            }
+            .padding(18)
+            .frame(width: 300)
+            .background(Color.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: .black.opacity(0.22), radius: 28, y: 14)
         }
     }
 

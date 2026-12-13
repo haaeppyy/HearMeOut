@@ -207,6 +207,34 @@ enum DatabaseMigrator {
             )
         }
 
+        migrator.registerMigration("v3_call_assistance_profile") { database in
+            try database.alter(table: "local_profile") { table in
+                table.add(column: "call_assistance", .text)
+            }
+        }
+
+        migrator.registerMigration("v4_profile_voice_selection") { database in
+            try database.alter(table: "local_profile") { table in
+                table.add(column: "voice_selection", .text)
+                    .notNull()
+                    .defaults(to: "Female - English")
+            }
+        }
+
+        migrator.registerMigration("v5_call_recording_file_path") { database in
+            try database.alter(table: "recent_call") { table in
+                table.add(column: "recording_file_path", .text)
+            }
+        }
+
+        migrator.registerMigration("v6_profile_pending_sync") { database in
+            try database.alter(table: "local_profile") { table in
+                table.add(column: "profile_sync_pending", .boolean)
+                    .notNull()
+                    .defaults(to: false)
+            }
+        }
+
         try migrator.migrate(writer)
     }
 }

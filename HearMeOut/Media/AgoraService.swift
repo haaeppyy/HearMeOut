@@ -37,6 +37,7 @@ final class AgoraService: NSObject {
     /// The id of the data stream used to carry exact text. `-1` means the
     /// stream has not been opened.
     private var dataStreamID = -1
+    private var isCallRecording = false
 
     /// Dev telemetry: remote playback frames delivered by the delegate, and
     /// TTS push attempts/failures. Read by the call screen's footnote.
@@ -93,6 +94,34 @@ final class AgoraService: NSObject {
 
     func setSpeakerphone(_ on: Bool) {
         engine.setDefaultAudioRouteToSpeakerphone(on)
+    }
+
+    /// Starts a local AAC recording of mixed call audio after the channel joins.
+    func startCallRecording() -> String? {
+        guard !isCallRecording else { return nil }
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("CallRecordings", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        } catch {
+            print("[Agora] Could not create recording folder: \(error)")
+            return nil
+        }
+        let url = root.appendingPathComponent("\(UUID().uuidString).aac")
+        let result = engine.startAudioRecording(url.path, quality: .medium)
+        guard result == 0 else {
+            print("[Agora] startAudioRecording failed (\(result))")
+            return nil
+        }
+        isCallRecording = true
+        return url.path
+    }
+
+    func stopCallRecording() {
+        guard isCallRecording else { return }
+        isCallRecording = false
+        let result = engine.stopAudioRecording()
+        if result != 0 { print("[Agora] stopAudioRecording returned \(result)") }
     }
 
     /// Capture-caption path: piped playback frames are forwarded so `CaptionService`

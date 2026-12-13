@@ -82,6 +82,8 @@ final class CallHistoryStore: ObservableObject {
             duration: summary.duration,
             direction: summary.direction,
             status: summary.outcome,
+            recordingDuration: summary.recordingDuration,
+            recordingFilePath: summary.recordingFilePath,
             callSessionID: summary.callId,
             remoteUserID: summary.otherPartyRemoteUserID,
             connectedAt: summary.connectedAt
@@ -166,6 +168,8 @@ final class CallHistoryStore: ObservableObject {
             duration: duration,
             direction: entry.direction,
             status: entry.status,
+            recordingDuration: existing?.recordingDuration,
+            recordingFilePath: existing?.recordingFilePath,
             callSessionID: entry.callId,
             remoteUserID: entry.otherPartyId,
             connectedAt: entry.connectedAt ?? existing?.connectedAt,
@@ -202,10 +206,30 @@ final class CallHistoryStore: ObservableObject {
         } catch {
             print("Unable to link call history to contact: \(error)")
         }
-        for index in calls.indices where calls[index].phoneNumber == contact.phoneNumber {
-            calls[index].contact = contact
-            calls[index].contactName = contact.name
+        refreshContacts()
+    }
+
+    /// Re-resolves every call against the latest saved contacts. This keeps
+    /// renamed contacts in history, keypad results and call details in sync,
+    /// including when a contact's phone number was edited after the call.
+    func refreshContacts() {
+        guard let profileID = scope.profileID else { return }
+        let contactsByID = Dictionary(uniqueKeysWithValues: contactsStore.contacts.map { ($0.id.uuidString, $0) })
+
+        for index in calls.indices {
+            let linkedContact = calls[index].contact.flatMap { contactsByID[$0.id.uuidString] }
+            let matchingContact = contactsStore.contact(matching: calls[index].phoneNumber)
+            guard let currentContact = linkedContact ?? matchingContact else { continue }
+
+            calls[index].contact = currentContact
+            calls[index].contactName = currentContact.name
+            do {
+                try repository.upsert(call: calls[index].record(profileID: profileID))
+            } catch {
+                print("Unable to sync contact changes to call history: \(error)")
+            }
         }
+        calls.sort { $0.date > $1.date }
     }
 
     private func replace(_ call: RecentCall) {

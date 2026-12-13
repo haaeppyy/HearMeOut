@@ -53,13 +53,32 @@ final class ProfileStore: ObservableObject {
     /// How the user says they prefer to communicate.
     var communicationProfile: String? { profile?.communicationProfile }
 
+    /// Which parts of a call the user wants assistance with.
+    var callAssistance: String? { profile?.callAssistance }
+
+    /// Whether the onboarding answer enables assisted calling features.
+    var needsCallAssistance: Bool {
+        let selections = Set((callAssistance ?? "")
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        return !selections.isDisjoint(with: ["hearing", "speaking"])
+    }
+
+    /// The user's selected speech voice in the profile editor.
+    var voiceSelection: String {
+        let selection = profile?.voiceSelection ?? "Female - English"
+        // The profile editor no longer offers the old Hindi placeholder voice.
+        return selection == "Female - Hindi" ? "Male - English" : selection
+    }
+
     /// Which calling interface the app opens by default.
     ///
     /// This is a device-local preference, but it lives on the profile row
     /// rather than in `UserDefaults` so that two accounts on one phone do
     /// not inherit each other's setting.
     var defaultCallingInterface: String {
-        profile?.defaultCallingInterface ?? "Text Mode"
+        guard needsCallAssistance else { return "Audio Mode" }
+        return profile?.defaultCallingInterface ?? "Text Mode"
     }
 
     /// Loads the cached profile, if there is one.
@@ -91,6 +110,8 @@ final class ProfileStore: ObservableObject {
             defaultCallingInterface: existing?.defaultCallingInterface ?? "Text Mode",
             language: serverProfile?.language ?? existing?.language ?? "en-IN",
             profileImageData: existing?.profileImageData,
+            voiceSelection: existing?.voiceSelection ?? "Female - English",
+            profileSyncPending: existing?.profileSyncPending ?? false,
             hasCompletedOnboarding: completed
         )
 
@@ -110,6 +131,8 @@ final class ProfileStore: ObservableObject {
                 defaultCallingInterface: profile?.defaultCallingInterface ?? "Text Mode",
                 language: profile?.language ?? "en-IN",
                 profileImageData: profile?.profileImageData,
+                voiceSelection: profile?.voiceSelection ?? "Female - English",
+                profileSyncPending: profile?.profileSyncPending ?? false,
                 hasCompletedOnboarding: profile?.hasCompletedOnboarding ?? false
             )
             needsOnboarding = true
@@ -131,6 +154,8 @@ final class ProfileStore: ObservableObject {
         defaultCallingInterface: String,
         language: String?,
         profileImageData: Data? = nil,
+        voiceSelection: String = "Female - English",
+        profileSyncPending: Bool = false,
         hasCompletedOnboarding: Bool = true
     ) throws -> LocalProfileRecord {
         let now = Date()
@@ -142,10 +167,13 @@ final class ProfileStore: ObservableObject {
                 name: name,
                 phoneNumber: phoneNumber,
                 communicationProfile: communicationProfile,
+                callAssistance: profile?.callAssistance,
+                voiceSelection: voiceSelection,
                 defaultCallingInterface: defaultCallingInterface,
                 language: language,
                 profileImageData: profileImageData,
                 hasCompletedOnboarding: hasCompletedOnboarding,
+                profileSyncPending: profileSyncPending,
                 createdAt: now,
                 updatedAt: now
             )
@@ -173,9 +201,34 @@ final class ProfileStore: ObservableObject {
         profile = current
     }
 
+    /// Saves the assistance choice made after the feature briefing.
+    @discardableResult
+    func setCallAssistance(_ value: String) -> Bool {
+        guard profile != nil else { return false }
+        do {
+            try update { record in
+                record.callAssistance = value
+                let selections = Set(value.split(separator: ",").map {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                })
+                if selections.isDisjoint(with: ["hearing", "speaking"]) {
+                    record.defaultCallingInterface = "Audio Mode"
+                }
+            }
+            return profile?.callAssistance == value
+        } catch {
+            print("Unable to save call assistance: \(error)")
+            return false
+        }
+    }
+
     /// Changes which calling interface the app opens by default.
     func setDefaultCallingInterface(_ value: String) {
-        try? update { $0.defaultCallingInterface = value }
+        try? update { $0.defaultCallingInterface = needsCallAssistance ? value : "Audio Mode" }
+    }
+
+    func setVoiceSelection(_ value: String) {
+        try? update { $0.voiceSelection = value }
     }
 
     /// Records that the account has finished onboarding.

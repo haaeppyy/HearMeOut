@@ -20,7 +20,10 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     @Published var inputText = ""
     @Published var isMuted = false
-    @Published var isSpeakerOn = true
+    @Published var isSpeakerOn = false
+    @Published private(set) var isRecording = false
+    @Published private(set) var recordingStartedAt: Date?
+    @Published private(set) var needsTranscriptSaveDecision = false
     @Published var errorMessage: String?
 
     @Published private(set) var remoteUid: UInt?
@@ -53,6 +56,12 @@ final class CallViewModel: ObservableObject, Identifiable {
     /// Which skin the call is on: "audio" or "text". The container sets this
     /// so the history row records how the call was actually made.
     var callMode: String = "audio"
+    private var usedTextMode = false
+    private var isTextModeActive = false
+    private var interfaceConfigured = false
+    private var recordingFilePath: String?
+    private var recordingDuration: TimeInterval?
+    private var pendingPostCallSummary: CallSummary?
 
     /// Fired once when the call is over, with everything worth keeping.
     var onCallEnded: ((CallSummary) -> Void)?
@@ -136,7 +145,9 @@ final class CallViewModel: ObservableObject, Identifiable {
             do {
                 try await engine.start(target: target)
             } catch {
-                errorMessage = error.localizedDescription
+                if !(usedTextMode && connectedAt == nil) {
+                    errorMessage = error.localizedDescription
+                }
                 callState = .failed(error.localizedDescription)
                 finish(outcome: .failed)
             }
@@ -145,13 +156,14 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     func endCall() {
         guard callState != .idle, callState != .ended else { return }
-        engine?.end()
+        stopRecording()
         captionService.stop()
         callState = .ended
         // We hung up. If the call had not connected yet, that is a cancelled
         // call on this side — the callee's side is a missed one, which the
         // server records and the history reconcile picks up.
         finish(outcome: connectedAt == nil ? .cancelled : .completed)
+        engine?.end()
     }
 
     /// Answers an incoming call — called by `AppCallCoordinator` once the
@@ -178,7 +190,9 @@ final class CallViewModel: ObservableObject, Identifiable {
             do {
                 try await engine.answerIncoming(callId: callId)
             } catch {
-                errorMessage = error.localizedDescription
+                if !(usedTextMode && connectedAt == nil) {
+                    errorMessage = error.localizedDescription
+                }
                 callState = .failed(error.localizedDescription)
                 finish(outcome: .failed)
             }
@@ -200,11 +214,67 @@ final class CallViewModel: ObservableObject, Identifiable {
         isSpeakerOn.toggle()
     }
 
+    /// Applies the initial call interface before its view is displayed.
+    func setInitialInterface(isTextMode: Bool) {
+        guard !interfaceConfigured else { return }
+        interfaceConfigured = true
+        usedTextMode = isTextMode
+        isTextModeActive = isTextMode
+        callMode = isTextMode ? "text" : "audio"
+        if isTextMode, callState == .connected { startCaptionsIfNeeded() }
+    }
+
+    /// Keeps captions and recording aligned with the currently visible interface.
+    func setInterfaceMode(isTextMode: Bool) {
+        guard isTextModeActive != isTextMode else { return }
+        isTextModeActive = isTextMode
+        if isTextMode { usedTextMode = true }
+        callMode = isTextMode ? "text" : "audio"
+        if isTextMode {
+            stopRecording()
+            captionService.stop()
+            if callState == .connected { startCaptionsIfNeeded() }
+        } else {
+            captionService.stop()
+        }
+    }
+
+    func toggleRecording() {
+        if isRecording {
+            stopRecording()
+            return
+        }
+        guard callState == .connected, !isTextModeActive,
+              let path = engine?.startRecording() else { return }
+        recordingFilePath = path
+        recordingStartedAt = Date()
+        isRecording = true
+    }
+
+    private func stopRecording() {
+        guard isRecording else { return }
+        engine?.stopRecording()
+        if let recordingStartedAt {
+            recordingDuration = max(1, Date().timeIntervalSince(recordingStartedAt))
+        }
+        isRecording = false
+        recordingStartedAt = nil
+    }
+
+    func resolveTranscriptSaveDecision(save: Bool) {
+        guard let summary = pendingPostCallSummary else { return }
+        let segments = save ? transcriptStore.segments : []
+        transcriptProvider = { segments }
+        pendingPostCallSummary = nil
+        needsTranscriptSaveDecision = false
+        onCallEnded?(summary)
+    }
+
     /// Both engines now handle this identically — sender-side synthesis,
     /// injected into the outgoing track.
     func sendTypedText() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, callState == .connected else { return }
+        guard !text.isEmpty, callState == .connected, isTextModeActive else { return }
         transcriptStore.appendTyped(text: text, speaker: .me)
         publishTranscript()
         engine?.sendTypedText(text)
@@ -241,6 +311,7 @@ final class CallViewModel: ObservableObject, Identifiable {
             .sink { [weak self] lines in
                 guard let self else { return }
                 self.captionLog = lines
+                guard self.isTextModeActive else { return }
                 // The captions are the other person's words; they belong in
                 // the conversation too.
                 self.transcriptStore.updateCaptions(lines)
@@ -258,7 +329,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         // "CallKit-ended -> endCall()" for free — wire it manually in that
         // context if needed.
         callKit.onCallKitError = { [weak self] message in
-            guard let self else { return }
+            guard let self, self.isTextModeActive else { return }
             if self.errorMessage == nil {
                 self.errorMessage = "CallKit error: \(message)"
             }
@@ -278,7 +349,7 @@ final class CallViewModel: ObservableObject, Identifiable {
 
         // Exact text from the other side, over the data stream.
         engine.textChannel?.onText = { [weak self] text in
-            guard let self else { return }
+            guard let self, self.isTextModeActive else { return }
             self.transcriptStore.appendRemoteText(text)
             self.publishTranscript()
         }
@@ -304,7 +375,9 @@ final class CallViewModel: ObservableObject, Identifiable {
                     self.finish(outcome: self.connectedAt == nil ? .missed : .completed)
                 case .failed(let message):
                     self.callState = .failed(message)
-                    self.errorMessage = message
+                    if !(self.usedTextMode && self.connectedAt == nil) {
+                        self.errorMessage = message
+                    }
                     self.finish(outcome: .failed)
                 }
             }
@@ -324,15 +397,16 @@ final class CallViewModel: ObservableObject, Identifiable {
             connectedAt = Date()
         }
         callId = engine?.callId
-        startCaptionsIfNeeded()
+        if isTextModeActive { startCaptionsIfNeeded() }
     }
 
     /// Emits the summary for this call, once.
     private func finish(outcome: CallOutcome) {
         guard !hasFinished else { return }
+        stopRecording()
         hasFinished = true
         let now = Date()
-        onCallEnded?(CallSummary(
+        let summary = CallSummary(
             callId: callId ?? engine?.callId,
             otherPartyDisplayName: otherPartyDisplayName,
             otherPartyPhone: otherPartyPhone,
@@ -342,15 +416,37 @@ final class CallViewModel: ObservableObject, Identifiable {
             startedAt: startedAt ?? now,
             connectedAt: connectedAt,
             endedAt: now,
-            outcome: outcome
-        ))
+            outcome: outcome,
+            recordingFilePath: recordingFilePath,
+            recordingDuration: recordingDuration
+        )
+        if usedTextMode, connectedAt != nil {
+            pendingPostCallSummary = summary
+            needsTranscriptSaveDecision = true
+        } else if usedTextMode, connectedAt == nil {
+            // Keep a failed text-mode call on screen long enough to show this
+            // as a received-side message, then let the normal end-of-call
+            // cleanup persist the attempted call and dismiss the UI.
+            transcriptStore.appendRemoteText(
+                "The person you’re calling is busy or the call can’t be connected"
+            )
+            publishTranscript()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                self?.onCallEnded?(summary)
+            }
+        } else {
+            onCallEnded?(summary)
+        }
     }
 
     private func startCaptionsIfNeeded() {
+        guard isTextModeActive else { return }
         guard !captionService.isListening else { return }
         captionService.setSource(.remote)
         Task {
             guard await captionService.prepare() else { return }
+            guard isTextModeActive, callState == .connected else { return }
             captionService.start()
         }
     }

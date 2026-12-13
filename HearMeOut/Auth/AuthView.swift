@@ -314,6 +314,7 @@ struct PhoneOTPVerificationView: View {
     let phone: String
     let displayName: String?
     let shouldCreateUser: Bool
+    var isPhoneChange = false
     let onVerified: () -> Void
     let onVerificationFailed: (String) -> Void
 
@@ -491,7 +492,11 @@ struct PhoneOTPVerificationView: View {
         Task {
             defer { isVerifying = false }
             do {
-                try await auth.verifyPhoneOTP(phone: phone, code: code)
+                if isPhoneChange {
+                    try await auth.verifyPhoneChangeOTP(phone: phone, code: code)
+                } else {
+                    try await auth.verifyPhoneOTP(phone: phone, code: code)
+                }
                 onVerified()
             } catch {
                 onVerificationFailed("The code could not be verified. Please sign in or try creating your account again.")
@@ -503,7 +508,11 @@ struct PhoneOTPVerificationView: View {
         Task {
             resendError = nil
             do {
-                try await auth.sendPhoneOTP(phone: phone, displayName: displayName, shouldCreateUser: shouldCreateUser)
+                if isPhoneChange {
+                    try await auth.sendPhoneChangeOTP(phone: phone)
+                } else {
+                    try await auth.sendPhoneOTP(phone: phone, displayName: displayName, shouldCreateUser: shouldCreateUser)
+                }
                 countdownID = UUID()
             } catch {
                 resendError = error.localizedDescription

@@ -57,6 +57,8 @@ protocol CallEngine: AnyObject {
     func end()
     func toggleMute()
     func toggleSpeaker()
+    func startRecording() -> String?
+    func stopRecording()
 
     /// Actual current mute state, read back from the engine's
     /// `MicDuckCoordinator` rather than tracked separately by the

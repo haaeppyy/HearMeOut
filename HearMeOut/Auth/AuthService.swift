@@ -65,19 +65,38 @@ final class AuthService: ObservableObject {
         session = verifiedSession
     }
 
+    /// Starts Supabase's authenticated phone-change flow. Supabase sends an
+    /// OTP to the new number and keeps it pending until phone_change verifies.
+    func sendPhoneChangeOTP(phone: String) async throws {
+        try await client.auth.update(user: UserAttributes(phone: phone))
+    }
+
+    func verifyPhoneChangeOTP(phone: String, code: String) async throws {
+        let response = try await client.auth.verifyOTP(
+            phone: phone,
+            token: code,
+            type: .phoneChange
+        )
+        if let verifiedSession = response.session {
+            session = verifiedSession
+        } else {
+            session = try await client.auth.session
+        }
+    }
+
     func signOut() async throws {
         try await client.auth.signOut()
         session = nil
     }
 
     func accessToken() async throws -> String {
-        // Supabase persists and refreshes the authenticated session as needed.
-        // Do not force a refresh for every signaling request: during a call
-        // that creates needless network traffic and can race concurrent joins.
-        if let session { return session.accessToken }
-        let restoredSession = try await client.auth.session
-        session = restoredSession
-        return restoredSession.accessToken
+        // Read through the auth client each time. Its session accessor only
+        // refreshes when the stored token is expired or close to expiry; the
+        // cached @Published session can otherwise keep returning a stale JWT
+        // after a long-running app session and cause backend 401 responses.
+        let usableSession = try await client.auth.session
+        session = usableSession
+        return usableSession.accessToken
     }
 }
 

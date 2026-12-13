@@ -3,10 +3,8 @@ import SwiftUI
 /// The Keypad tab: type a number, see whether that number is on HearMeOut,
 /// and start a call.
 ///
-/// The chip under the number answers "is this person on HearMeOut?" without
-/// the user having to place a call first and wait for nothing to happen.
-/// The lookup is debounced, so typing a number does not fire a request per
-/// keystroke.
+/// The keypad lookup is debounced, so typing a number does not fire a
+/// request per keystroke. Its result is shown with the matching contact row.
 struct KeypadView: View {
     let contacts: [Contact]
     /// Saves a contact created from the keypad.
@@ -25,12 +23,9 @@ struct KeypadView: View {
     @State private var lookup: LookupState = .none
     @State private var lookupTask: Task<Void, Never>?
 
-    /// What the chip under the number is showing.
     private enum LookupState: Equatable {
         /// Nothing to show — the number is not a complete number yet.
         case none
-        /// A lookup is in flight. The chip stays blank rather than
-        /// flickering a spinner on every keystroke.
         case checking
         case registered
         case notOnApp
@@ -48,13 +43,58 @@ struct KeypadView: View {
     ]
 
     private var matchingContacts: [Contact] {
-        guard !enteredNumber.isEmpty else { return [] }
-        let key = PhoneNumber.matchingKey(enteredNumber)
+        let queryDigits = enteredNumber.filter(\.isNumber)
+        guard !queryDigits.isEmpty else { return [] }
         return contacts.filter { contact in
             guard !contact.isBlocked else { return false }
-            return contact.normalizedPhone.contains(key) ||
-                contact.name.t9Digits.contains(enteredNumber)
+            return phoneMatches(contact, queryDigits: queryDigits) ||
+                nameMatches(contact, queryDigits: queryDigits)
         }
+    }
+
+    /// A saved contact is an exact match only when the complete number on
+    /// the keypad is the same number. Partial phone and T9 matches remain in
+    /// the scrollable suggestions list, but are not treated as the dialed
+    /// person.
+    private var exactSavedContact: Contact? {
+        guard isCompleteNumber else { return nil }
+        let dialedKey = PhoneNumber.matchingKey(enteredNumber)
+        return contacts.first { !$0.isBlocked && $0.normalizedPhone == dialedKey }
+    }
+
+    /// Prefer a saved server link or the last successful lookup while a new
+    /// network check is in flight or temporarily unavailable.
+    private var savedContactLookup: LookupState? {
+        guard let contact = exactSavedContact else { return nil }
+        if contact.remoteUserID != nil { return .registered }
+        switch contact.registrationState {
+        case .registered: return .registered
+        case .notOnApp: return .notOnApp
+        case .unknown, .blocked: return nil
+        }
+    }
+
+    private var displayedLookup: LookupState {
+        savedContactLookup ?? lookup
+    }
+
+    private func phoneMatches(_ contact: Contact, queryDigits: String) -> Bool {
+        let phoneDigits = contact.phoneNumber.filter(\.isNumber)
+        let explicitlyInternational = enteredNumber.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("+")
+            || queryDigits.count > 10
+        let searchableDigits: String
+        if !explicitlyInternational,
+           phoneDigits.count > 10,
+           phoneDigits.hasPrefix(PhoneNumber.defaultCountryCode.filter(\.isNumber)) {
+            searchableDigits = String(phoneDigits.dropFirst(PhoneNumber.defaultCountryCode.filter(\.isNumber).count))
+        } else {
+            searchableDigits = phoneDigits
+        }
+        return searchableDigits.contains(queryDigits)
+    }
+
+    private func nameMatches(_ contact: Contact, queryDigits: String) -> Bool {
+        contact.name.t9Digits.contains(queryDigits)
     }
 
     /// Whether the number typed so far could be a complete phone number.
@@ -81,30 +121,50 @@ struct KeypadView: View {
 
                 Spacer(minLength: 18)
 
-                VStack(spacing: 8) {
-                    ForEach(matchingContacts.prefix(3)) { contact in
-                        Button {
-                            enteredNumber = contact.phoneNumber
-                        } label: {
-                            HStack(spacing: 11) {
-                                ContactAvatar(contact: contact, size: 38)
+                ScrollView(.vertical) {
+                    VStack(spacing: 8) {
+                        if isCompleteNumber {
+                            dialedNumberResult
+                        } else {
+                            ForEach(matchingContacts) { contact in
+                                Button {
+                                    enteredNumber = contact.phoneNumber
+                                } label: {
+                                    HStack(spacing: 11) {
+                                        ContactAvatar(contact: contact, size: 38)
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(contact.name)
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(contact.name.t9Digits.contains(enteredNumber) ? Color.blue : Color.primary)
-                                    highlightedPhoneNumber(contact.phoneNumber)
-                                        .font(.system(size: 14, weight: .medium))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(contact.name)
+                                                .font(.system(size: 16, weight: .medium))
+                                                .foregroundStyle(nameMatches(contact, queryDigits: enteredNumber.filter(\.isNumber)) ? Color.blue : Color.primary)
+                                            highlightedPhoneNumber(contact.phoneNumber)
+                                                .font(.system(size: 14, weight: .medium))
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 28)
+                                    .contentShape(Rectangle())
                                 }
-                                Spacer()
+                                .buttonStyle(.plain)
                             }
-                            .padding(.horizontal, 28)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollIndicators(.hidden)
+                .frame(height: 86)
+                .overlay(alignment: .bottomTrailing) {
+                    if !isCompleteNumber && matchingContacts.count > 2 {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.gray.opacity(0.85))
+                            .padding(5)
+                            .background(Color(uiColor: .systemGray6).opacity(0.9), in: Circle())
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 2)
+                            .allowsHitTesting(false)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 70)
 
                 Text(enteredNumber)
                     .font(.system(size: 36, weight: .regular))
@@ -112,9 +172,6 @@ struct KeypadView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
                     .frame(height: 43)
-
-                chip
-                    .frame(height: 24)
 
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.fixed(80), spacing: 20), count: 3),
@@ -191,6 +248,98 @@ struct KeypadView: View {
         }
     }
 
+    /// For a complete dialed number, show the corresponding Figma state:
+    /// saved contacts use their name and saved number; unsaved numbers use
+    /// the number itself. Registration and Invite are driven by the live
+    /// lookup result above.
+    @ViewBuilder
+    private var dialedNumberResult: some View {
+        let savedContact = exactSavedContact
+        let displayName = savedContact?.name ?? formattedDialedNumber
+        HStack(spacing: 11) {
+            if let savedContact {
+                ContactAvatar(contact: savedContact, size: 38)
+            } else {
+                ZStack {
+                    Circle().fill(Color(uiColor: .systemGray).gradient)
+                    Text(String(displayName.prefix(1)).uppercased())
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 38, height: 38)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayName)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let savedContact {
+                    Text(savedContact.phoneNumber)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                resultStatus
+                if displayedLookup == .notOnApp {
+                    Button("Invite") {
+                        onInvite(savedContact?.name ?? enteredNumber,
+                                 savedContact?.phoneNumber ?? enteredNumber)
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Color(uiColor: .systemGray5), in: Capsule())
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(minWidth: 116, alignment: .trailing)
+            .frame(minHeight: 50, alignment: .center)
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var resultStatus: some View {
+        switch displayedLookup {
+        case .registered:
+            Text("On HearMeOut")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.green)
+                .multilineTextAlignment(.trailing)
+        case .notOnApp:
+            Text("Not on HearMeOut")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.orange)
+                .multilineTextAlignment(.trailing)
+        case .checking:
+            Text("Checking HearMeOut…")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
+        case .failed:
+            Text("Status unavailable")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)
+        case .none, .ownNumber:
+            EmptyView()
+        }
+    }
+
+    private var formattedDialedNumber: String {
+        let digits = enteredNumber.filter(\.isNumber)
+        guard digits.count == 10 else { return enteredNumber }
+        return "\(digits.prefix(5)) \(digits.suffix(5))"
+    }
+
     // MARK: - The "is this number on HearMeOut?" check
 
     /// Looks the number up, after a short pause so typing does not fire a
@@ -206,7 +355,7 @@ struct KeypadView: View {
             return
         }
 
-        lookup = .checking
+        lookup = savedContactLookup ?? .checking
         lookupTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
@@ -220,45 +369,16 @@ struct KeypadView: View {
             case .notOnApp:
                 lookup = .notOnApp
             case .unknown, .blocked:
-                lookup = .failed
+                lookup = savedContactLookup ?? .failed
             }
 
             // Remember the answer on the contact, so the contacts list and
             // the recents can show it without asking again.
-            if let contact = contactsStore.contact(matching: number) {
+            if state != .unknown, state != .blocked,
+               let contact = contactsStore.contact(matching: number) {
                 contactsStore.setRegistration(state, for: contact)
             }
         }
-    }
-
-    /// The chip under the number.
-    @ViewBuilder
-    private var chip: some View {
-        switch lookup {
-        case .registered:
-            chipLabel("On HearMeOut", color: .green)
-        case .notOnApp:
-            HStack(spacing: 10) {
-                chipLabel("Not on HearMeOut", color: .orange)
-                Button("Invite") {
-                    onInvite(enteredNumber, enteredNumber)
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .buttonStyle(.plain)
-            }
-        case .ownNumber:
-            chipLabel("This is your number", color: .secondary)
-        case .failed:
-            chipLabel("Check your connection", color: .secondary)
-        case .none, .checking:
-            Color.clear.frame(height: 1)
-        }
-    }
-
-    private func chipLabel(_ text: String, color: Color) -> some View {
-        Text(text)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(color)
     }
 
     // MARK: - Placing the call
