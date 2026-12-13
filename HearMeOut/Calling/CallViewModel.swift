@@ -258,6 +258,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         usedTextMode = isTextMode
         isTextModeActive = isTextMode
         callMode = isTextMode ? "text" : "audio"
+        engine?.setMicrophoneCaptureMuted(isTextMode)
         if isTextMode, callState == .connected { startCaptionsIfNeeded() }
     }
 
@@ -267,6 +268,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         isTextModeActive = isTextMode
         if isTextMode { usedTextMode = true }
         callMode = isTextMode ? "text" : "audio"
+        engine?.setMicrophoneCaptureMuted(isTextMode)
         if isTextMode {
             stopRecording()
             captionService.stop()
@@ -384,6 +386,7 @@ final class CallViewModel: ObservableObject, Identifiable {
     private func subscribe(to engine: CallEngine) {
         engineCancellables.removeAll()
         isSpeakerOn = engine.isSpeakerOn
+        engine.setMicrophoneCaptureMuted(isTextModeActive)
         engine.setRemoteAudioAudible(isRemoteAudioAudible)
 
         // Exact text from the other side, over the data stream.

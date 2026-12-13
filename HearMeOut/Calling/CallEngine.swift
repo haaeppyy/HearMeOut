@@ -58,6 +58,7 @@ protocol CallEngine: AnyObject {
     func end()
     func stopForRemoteEnd()
     func toggleMute()
+    func setMicrophoneCaptureMuted(_ muted: Bool)
     var isSpeakerOn: Bool { get }
     /// Applies the requested output route. The engine owns the applied route
     /// state and the view model reads it back after the request.

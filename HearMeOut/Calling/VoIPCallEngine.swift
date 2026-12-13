@@ -34,6 +34,7 @@ final class VoIPCallEngine: CallEngine {
     private(set) var isSpeakerOn = false
     private var isOutgoing = false
     private var remoteHasJoined = false
+    private var modeMuted = false
     private var agoraSubscription: AnyCancellable?
     private var hasEnded = false
 
@@ -124,7 +125,7 @@ final class VoIPCallEngine: CallEngine {
 
     private func joinAgoraAndRTM(agoraChannel: String, rtcToken: String, rtmToken: String, uid: UInt) async throws {
         agora.prepare()
-        agora.setMicrophoneCaptureMuted(false)
+        duckCoordinator.setModeMuted(modeMuted)
         agora.setSpeakerphone(false)
         agora.setPlaybackCaptionsEnabled(true)
         agora.joinChannel(channelName: agoraChannel, token: rtcToken, uid: uid)
@@ -210,6 +211,11 @@ final class VoIPCallEngine: CallEngine {
         // silently override an in-flight duck either — the two reasons to
         // mute are now tracked independently and OR'd together.
         duckCoordinator.setManuallyMuted(!duckCoordinator.isManuallyMuted)
+    }
+
+    func setMicrophoneCaptureMuted(_ muted: Bool) {
+        modeMuted = muted
+        duckCoordinator.setModeMuted(muted)
     }
 
     func setSpeakerphone(_ on: Bool) {
