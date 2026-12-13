@@ -1,0 +1,11 @@
+"personal.voice.enable.title" = "Enable Personal Voice";
+"personal.voice.denied.title" = "Personal Voice not authorized";
+"personal.voice.denied.message" = "HearMeOut can't speak in your voice until you allow it in Settings.";
+"personal.voice.open.settings" = "Open Settings";
+"personal.voice.unsupported.title" = "Personal Voice not available";
+"personal.voice.unsupported.message" = "Your device or iOS version doesn't support Personal Voice.";
+"personal.voice.create.title" = "Create your Personal Voice";
+"personal.voice.create.message" = "Set up a voice in Settings > Accessibility > Personal Voice, then come back here. Training can take a few hours.";
+"personal.voice.choose.title" = "Choose your voice";
+"personal.voice.preview" = "Preview";
+"personal.voice.fallback" = "Using system voice";
