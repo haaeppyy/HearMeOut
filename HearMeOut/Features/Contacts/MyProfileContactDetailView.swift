@@ -89,7 +89,7 @@ struct MyProfileContactDetailView: View {
 
     private var navigationBar: some View {
         HStack {
-            profileActionButton(symbol: "chevron.left", size: 50, action: {
+            ContactDetailActionButton(symbol: "chevron.left", action: {
                 if isEditing {
                     isEditing = false
                     resetDraft()
@@ -101,18 +101,12 @@ struct MyProfileContactDetailView: View {
             Spacer()
 
             if isEditing {
-                profileActionButton(symbol: "checkmark", size: 50, action: saveDraft)
+                ContactDetailActionButton(symbol: "checkmark", action: saveDraft)
             } else {
-                Button("Edit") {
+                ContactDetailEditButton {
                     resetDraft()
                     isEditing = true
                 }
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.black)
-                .frame(width: 72, height: 50)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay { Capsule().stroke(.white.opacity(0.9), lineWidth: 0.8) }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 21)
@@ -351,18 +345,6 @@ struct MyProfileContactDetailView: View {
             .frame(height: 1)
             .frame(maxWidth: .infinity)
             .frame(height: 21)
-    }
-
-    private func profileActionButton(symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: symbol == "checkmark" ? 24 : 22, weight: .medium))
-                .foregroundStyle(.black)
-                .frame(width: size, height: size)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay { Circle().stroke(.white.opacity(0.9), lineWidth: 0.8) }
-        }
-        .buttonStyle(.plain)
     }
 
     private func resetDraft() {
