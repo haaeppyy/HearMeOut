@@ -17,7 +17,7 @@ struct RecentCall: Identifiable, Equatable {
     let phoneNumber: String
     let callMode: String
     let savedConversation: Bool
-    var transcript: [String]
+    var transcript: [TranscriptSegment]
     var contact: Contact?
     let date: Date
     let duration: TimeInterval
@@ -52,7 +52,7 @@ struct RecentCall: Identifiable, Equatable {
         phoneNumber: String,
         callMode: String,
         savedConversation: Bool,
-        transcript: [String],
+        transcript: [TranscriptSegment],
         contact: Contact?,
         date: Date,
         duration: TimeInterval,

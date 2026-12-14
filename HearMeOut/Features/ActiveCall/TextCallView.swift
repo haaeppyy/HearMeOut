@@ -53,7 +53,9 @@ struct TextCallView: View {
                         .padding(.bottom, 10)
                 }
 
-                composer.padding(.bottom, 28)
+                if viewModel.callState == .connected {
+                    composer.padding(.bottom, 28)
+                }
             }
         }
         .preferredColorScheme(.dark)

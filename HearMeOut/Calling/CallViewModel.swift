@@ -478,7 +478,12 @@ final class CallViewModel: ObservableObject, Identifiable {
             recordingFilePath: recordingFilePath,
             recordingDuration: recordingDuration
         )
-        if usedTextMode, connectedAt != nil {
+        // Only ask to save when there is an actual conversation to keep. This
+        // is based on transcript content, not on `usedTextMode` — a call that
+        // started in text mode but was switched to audio ends with an empty
+        // transcript, and prompting to save nothing is misleading.
+        let hasTranscript = !transcriptStore.segments.isEmpty
+        if Self.shouldOfferSavePrompt(connectedAt: connectedAt, hasTranscript: hasTranscript) {
             pendingPostCallSummary = summary
             needsTranscriptSaveDecision = true
         } else if usedTextMode, connectedAt == nil {
@@ -496,6 +501,15 @@ final class CallViewModel: ObservableObject, Identifiable {
         } else {
             onCallEnded?(summary)
         }
+    }
+
+    /// Whether a finished call should offer to save its conversation.
+    ///
+    /// Pure and side-effect free so the rule can be tested without standing up
+    /// a live call: only a call that actually connected and captured at least
+    /// one transcript line is worth prompting for.
+    nonisolated static func shouldOfferSavePrompt(connectedAt: Date?, hasTranscript: Bool) -> Bool {
+        connectedAt != nil && hasTranscript
     }
 
     private func startCaptionsIfNeeded() {

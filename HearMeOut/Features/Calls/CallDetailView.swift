@@ -302,10 +302,15 @@ struct CallDetailView: View {
                 if let conversation = selectedSavedConversation {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
-                            ForEach(Array(conversation.transcript.enumerated()), id: \.offset) { _, line in
-                                Text(line)
-                                    .font(.system(size: 15))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(Array(conversation.transcript.enumerated()), id: \.offset) { _, segment in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(speakerLabel(for: segment.speaker))
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    Text(segment.text)
+                                        .font(.system(size: 15))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
                             }
                         }
                     }
@@ -359,6 +364,14 @@ struct CallDetailView: View {
 
     private func conversationTitle(_ conversation: RecentCall) -> String {
         "\(conversation.date.formatted(date: .abbreviated, time: .omitted)) · \(conversation.date.formatted(date: .omitted, time: .shortened))"
+    }
+
+    private func speakerLabel(for speaker: TranscriptSegment.Speaker) -> String {
+        switch speaker {
+        case .me: return "You"
+        case .them: return "Them"
+        case .unknown: return "Unknown"
+        }
     }
 
     private func durationText(for duration: TimeInterval) -> String {
