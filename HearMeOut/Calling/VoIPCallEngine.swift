@@ -31,7 +31,10 @@ final class VoIPCallEngine: CallEngine {
     /// The backend's id for this call, once the server has created it.
     var callId: String?
     private let duckCoordinator: MicDuckCoordinator
-    private var isSpeakerOn = false
+    private(set) var isSpeakerOn = false
+    private var isOutgoing = false
+    private var remoteHasJoined = false
+    private var modeMuted = false
     private var agoraSubscription: AnyCancellable?
     private var hasEnded = false
 
@@ -57,6 +60,7 @@ final class VoIPCallEngine: CallEngine {
     }
 
     func start(target: CallTarget) async throws {
+        isOutgoing = true
         guard case .contact = target else {
             throw EngineError.wrongEngine("VoIPCallEngine received a non-contact target")
         }
@@ -121,6 +125,8 @@ final class VoIPCallEngine: CallEngine {
 
     private func joinAgoraAndRTM(agoraChannel: String, rtcToken: String, rtmToken: String, uid: UInt) async throws {
         agora.prepare()
+        duckCoordinator.setModeMuted(modeMuted)
+        agora.setSpeakerphone(false)
         agora.setPlaybackCaptionsEnabled(true)
         agora.joinChannel(channelName: agoraChannel, token: rtcToken, uid: uid)
         // The text stream rides the same connection, so it only needs
@@ -139,6 +145,10 @@ final class VoIPCallEngine: CallEngine {
 
     func end() {
         finish(notifyBackend: true)
+    }
+
+    func stopForRemoteEnd() {
+        finish(notifyBackend: false)
     }
 
     private func finish(notifyBackend: Bool) {
@@ -174,14 +184,19 @@ final class VoIPCallEngine: CallEngine {
         switch event {
         case .didJoinChannel:
             callKit.reportConnected()
-            eventSubject.send(.ringing)
+            eventSubject.send(isOutgoing && !remoteHasJoined ? .ringing : .connecting)
         case .remoteUserJoined(let uid):
+            remoteHasJoined = true
             eventSubject.send(.remoteJoined(uid))
         case .remoteUserOffline:
             finish(notifyBackend: true)
         case .connectionStateChanged(let state, let reason):
-            if state == .failed {
+            if state == .reconnecting {
+                eventSubject.send(.reconnecting)
+            } else if state == .failed {
                 fail("Agora connection failed (reason \(reason.rawValue)).")
+            } else if state == .connected && remoteHasJoined {
+                eventSubject.send(.connected)
             }
         case .didLeaveChannel:
             break
@@ -198,9 +213,18 @@ final class VoIPCallEngine: CallEngine {
         duckCoordinator.setManuallyMuted(!duckCoordinator.isManuallyMuted)
     }
 
-    func toggleSpeaker() {
-        isSpeakerOn.toggle()
-        agora.setSpeakerphone(isSpeakerOn)
+    func setMicrophoneCaptureMuted(_ muted: Bool) {
+        modeMuted = muted
+        duckCoordinator.setModeMuted(muted)
+    }
+
+    func setSpeakerphone(_ on: Bool) {
+        isSpeakerOn = on
+        agora.setSpeakerphone(on)
+    }
+
+    func setRemoteAudioAudible(_ audible: Bool) {
+        agora.setRemoteAudioAudible(audible)
     }
 
     func startRecording() -> String? { agora.startCallRecording() }
@@ -217,6 +241,10 @@ final class VoIPCallEngine: CallEngine {
 
     func setLanguage(_ language: String) {
         typeAndSpeak.setLanguage(language)
+    }
+
+    func setVoiceIdentifier(_ identifier: String?) {
+        typeAndSpeak.voiceIdentifier = identifier
     }
 
     func stopSpeaking() {

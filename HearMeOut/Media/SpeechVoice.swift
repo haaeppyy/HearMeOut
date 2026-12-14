@@ -7,6 +7,13 @@ import AVFoundation
 /// than falling back to whatever the system default happens to be.
 enum SpeechVoice {
 
+    /// Voices currently installed and available to AVSpeechSynthesizer on this device.
+    static var installed: [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices().sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
     static func best(for language: String) -> AVSpeechSynthesisVoice? {
         if let exact = AVSpeechSynthesisVoice(language: language) {
             return exact

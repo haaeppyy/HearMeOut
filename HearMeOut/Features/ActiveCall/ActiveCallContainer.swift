@@ -59,11 +59,14 @@ struct ActiveCallContainer: View {
                 && profileStore.defaultCallingInterface == "Text Mode"
             skin = startsInTextMode ? .text : .audio
             viewModel.setInitialInterface(isTextMode: startsInTextMode)
+            viewModel.setRemoteAudioAudible(!startsInTextMode)
             // Captions and speech synthesis follow the user's language.
             viewModel.setLanguage(profileStore.language)
+            viewModel.setVoiceIdentifier(profileStore.voiceSelectionIdentifier)
         }
         .onChange(of: skin) { _, newSkin in
             viewModel.setInterfaceMode(isTextMode: newSkin == .text)
+            viewModel.setRemoteAudioAudible(newSkin != .text)
         }
         .preferredColorScheme(.dark)
     }
@@ -99,5 +102,80 @@ struct ActiveCallContainer: View {
     private var contact: Contact? {
         guard let phone = viewModel.otherPartyPhone else { return nil }
         return contactsStore.contact(matching: phone)
+    }
+}
+
+
+/// Keeps long call party labels inside a fixed header slot and scrolls them
+/// horizontally only when they do not fit.
+struct CallPartyTitle: View {
+    let title: String
+    let fontSize: CGFloat
+    @State private var textWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    private let spacing: CGFloat = 36
+
+    var body: some View {
+        GeometryReader { geometry in
+            Group {
+                if textWidth > geometry.size.width, textWidth > 0 {
+                    HStack(spacing: spacing) {
+                        label
+                        label
+                    }
+                    .offset(x: offset)
+                    .onAppear { startScrolling(in: geometry.size.width) }
+                    .onChange(of: title) { _, _ in
+                        offset = 0
+                        startScrolling(in: geometry.size.width)
+                    }
+                    .onChange(of: geometry.size.width) { _, width in
+                        offset = 0
+                        startScrolling(in: width)
+                    }
+                } else {
+                    label
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .center)
+            .clipped()
+            .onChange(of: textWidth) { _, width in
+                if width > geometry.size.width { startScrolling(in: geometry.size.width) }
+            }
+        }
+        .frame(height: fontSize * 1.35)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
+
+    private var label: some View {
+        Text(title)
+            .font(.system(size: fontSize, weight: .medium))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: CallPartyTitleWidthKey.self, value: proxy.size.width)
+                }
+            }
+            .onPreferenceChange(CallPartyTitleWidthKey.self) { textWidth = $0 }
+    }
+
+    private func startScrolling(in availableWidth: CGFloat) {
+        guard textWidth > availableWidth else { return }
+        let distance = textWidth + spacing
+        withAnimation(.linear(duration: max(5, Double(distance / 28))).repeatForever(autoreverses: false).delay(0.7)) {
+            offset = -distance
+        }
+    }
+}
+
+private struct CallPartyTitleWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }

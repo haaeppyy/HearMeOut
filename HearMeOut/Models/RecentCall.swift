@@ -46,6 +46,18 @@ struct RecentCall: Identifiable, Equatable {
     /// Whether the call connected, as shown in the history rows.
     var didConnect: Bool? { status.didConnect }
 
+    /// Direction label shown in call history.
+    var historyDirectionLabel: String {
+        direction == .outgoing ? "Outgoing call" : "Incoming call"
+    }
+
+    /// Direction symbol shown in call history.
+    var historyDirectionSymbol: String {
+        direction == .outgoing ? "arrow.up.right" : "arrow.down.left"
+    }
+
+    var isMissedIncomingCall: Bool { direction == .incoming && status == .missed }
+
     init(
         id: UUID = UUID(),
         contactName: String,

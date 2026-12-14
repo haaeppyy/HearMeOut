@@ -56,6 +56,7 @@ struct RootView: View {
     @State private var isShowingPhoneSignIn = false
     @State private var isShowingPhoneOTP = false
     @State private var otpIsForNewAccount = false
+    @State private var loginOTPCompleted = false
     @State private var pendingSignupName = ""
     @State private var pendingSignupPhone = ""
     @State private var authErrorMessage: String?
@@ -104,10 +105,11 @@ struct RootView: View {
             if isShowingPhoneSignIn {
                 PhoneSignInView(
                     auth: auth,
+                    message: $authErrorMessage,
                     onBackToSignIn: { isShowingPhoneSignIn = false },
-                    onCodeSent: { phone in
+                    onCodeSent: { name, phone in
+                        pendingSignupName = name
                         pendingSignupPhone = phone
-                        pendingSignupName = ""
                         otpIsForNewAccount = false
                         isShowingPhoneSignIn = false
                         isShowingPhoneOTP = true
@@ -123,16 +125,29 @@ struct RootView: View {
                     phone: pendingSignupPhone,
                     displayName: otpIsForNewAccount ? pendingSignupName : nil,
                     shouldCreateUser: otpIsForNewAccount,
+                    onBack: {
+                        withAnimation(.easeInOut(duration: 0.35)) {
+                            isShowingPhoneOTP = false
+                            isShowingPhoneSignIn = !otpIsForNewAccount
+                            authErrorMessage = nil
+                        }
+                    },
                     onVerified: {
                         withAnimation(.easeInOut(duration: 0.45)) {
                             isShowingPhoneOTP = false
-                            if otpIsForNewAccount { isShowingAccountIntro = true }
+                            if otpIsForNewAccount {
+                                loginOTPCompleted = false
+                                isShowingAccountIntro = true
+                            } else {
+                                loginOTPCompleted = true
+                            }
                             authErrorMessage = nil
                         }
                     },
                     onVerificationFailed: { message in
                         withAnimation(.easeInOut(duration: 0.45)) {
                             isShowingPhoneOTP = false
+                            isShowingPhoneSignIn = !otpIsForNewAccount
                             authErrorMessage = message
                         }
                     }
@@ -204,15 +219,18 @@ struct RootView: View {
     }
 
     private var state: RootState {
-        RootState.resolve(
+        let resolved = RootState.resolve(
             isRestoringSession: auth.isRestoringSession,
             isSignedIn: auth.session != nil,
             isProfileLoaded: profileStore.isProfileLoaded,
             needsOnboarding: profileStore.needsOnboarding
         )
+        if loginOTPCompleted && resolved == .needsOnboarding { return .main }
+        return resolved
     }
 
     private func signOut() {
+        loginOTPCompleted = false
         Task {
             try? await auth.signOut()
             callCoordinator.didSignOut()

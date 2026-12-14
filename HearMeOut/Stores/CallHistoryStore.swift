@@ -72,7 +72,7 @@ final class CallHistoryStore: ObservableObject {
         let id = summary.callId.flatMap { UUID(uuidString: $0) } ?? UUID()
         let call = RecentCall(
             id: id,
-            contactName: summary.otherPartyDisplayName,
+            contactName: contact?.name ?? summary.otherPartyPhone ?? summary.otherPartyDisplayName,
             phoneNumber: summary.otherPartyPhone ?? "",
             callMode: summary.callMode,
             savedConversation: !transcript.isEmpty,
@@ -121,7 +121,20 @@ final class CallHistoryStore: ObservableObject {
     func reconcile(with entries: [ServerCallEntry]) {
         guard let profileID = scope.profileID else { return }
 
+        let deletedIDs: Set<String>
+        do {
+            deletedIDs = try repository.deletedCallIDs(profileID: profileID)
+        } catch {
+            print("Unable to load deleted call history: \(error)")
+            return
+        }
+
         for entry in entries {
+            let entryID = UUID(uuidString: entry.callId)?.uuidString ?? entry.callId
+            if deletedIDs.contains(entryID) {
+                calls.removeAll { $0.id.uuidString == entryID }
+                continue
+            }
             let call = makeCall(from: entry)
             do {
                 try repository.upsert(call: call.record(profileID: profileID))
@@ -179,8 +192,9 @@ final class CallHistoryStore: ObservableObject {
 
     /// Removes a call and the transcript that hung off it.
     func delete(id: UUID) {
+        guard let profileID = scope.profileID else { return }
         do {
-            try repository.delete(id: id.uuidString)
+            try repository.delete(id: id.uuidString, profileID: profileID)
         } catch {
             print("Unable to delete call: \(error)")
             return

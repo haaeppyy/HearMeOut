@@ -10,10 +10,8 @@ struct ContactCallAvatar: View {
     var size: CGFloat = 48
 
     private var initials: String {
-        let parts = fallbackName.split(whereSeparator: \.isWhitespace)
-        guard let first = parts.first?.first else { return "?" }
-        guard let last = parts.dropFirst().last?.first else { return String(first).uppercased() }
-        return "\(String(first).uppercased())\(String(last).uppercased())"
+        let name = (contact?.name ?? fallbackName).trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.first.map { String($0).uppercased() } ?? "?"
     }
 
     var body: some View {
@@ -22,9 +20,17 @@ struct ContactCallAvatar: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+            } else if contact == nil {
+                Image(systemName: "person.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.white)
+                    .padding(size * 0.32)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ProfileAvatar.gradient)
             } else {
                 Text(initials)
-                    .font(.system(size: size * 0.34, weight: .semibold))
+                    .font(.system(size: size * 0.42, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(ProfileAvatar.gradient)

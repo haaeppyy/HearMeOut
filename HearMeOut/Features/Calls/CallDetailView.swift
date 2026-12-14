@@ -6,6 +6,8 @@ import AVFoundation
 struct CallDetailView: View {
     let call: RecentCall
     let history: [RecentCall]
+    let profileName: String
+    let messagesForCall: (UUID) -> [CallMessageRecord]
     let redial: () -> Void
     let saveContact: (Contact) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -18,28 +20,25 @@ struct CallDetailView: View {
     @State private var isPlayingRecording = false
     @State private var recordingErrorMessage: String?
 
-    init(call: RecentCall, history: [RecentCall], redial: @escaping () -> Void, saveContact: @escaping (Contact) -> Void) {
+    init(call: RecentCall, history: [RecentCall], profileName: String, messagesForCall: @escaping (UUID) -> [CallMessageRecord], redial: @escaping () -> Void, saveContact: @escaping (Contact) -> Void) {
         self.call = call
         self.history = history
+        self.profileName = profileName
+        self.messagesForCall = messagesForCall
         self.redial = redial
         self.saveContact = saveContact
         _contact = State(initialValue: call.contact)
     }
 
-    /// The featured card always reflects this contact's newest attempt,
-    /// including attempts that ended before connecting.
-    private var latestCall: RecentCall {
-        sortedHistory.first ?? call
-    }
+    /// The top summary reflects the call record the user opened.
+    private var latestCall: RecentCall { call }
 
     private var savedConversations: [RecentCall] {
         let calls = history.contains(where: { $0.id == call.id }) ? history : history + [call]
         return calls.filter(\.savedConversation).sorted { $0.date > $1.date }
     }
 
-    private var hasSavedItem: Bool {
-        latestCall.recordingDuration != nil || latestCall.savedConversation
-    }
+    private var hasSavedItem: Bool { latestCall.recordingDuration != nil }
 
     private var actionSize: CGFloat { 48 }
 
@@ -53,7 +52,7 @@ struct CallDetailView: View {
                         .padding(.top, 70)
                     Text(contact?.name ?? call.displayLabel)
                         .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(call.isMissedIncomingCall ? .red : .black)
                         .padding(.top, 18)
                     if let contact {
                         Text(contact.phoneNumber)
@@ -68,14 +67,8 @@ struct CallDetailView: View {
                             showsSavedItem = true
                         }
                         detailAction(symbol: "phone.fill", title: "Call", action: redialCall)
-                        if contact != nil {
-                            detailAction(symbol: "person.crop.circle.fill", title: "Contact Card") {
-                                isShowingContactCard = true
-                            }
-                        } else {
-                            detailAction(symbol: "person.crop.circle.badge.plus", title: "Add Contact") {
-                                isAddingContact = true
-                            }
+                        detailAction(symbol: "person.crop.circle.badge.plus", title: "Add Contact") {
+                            isAddingContact = true
                         }
                     }
                     .padding(.top, 22)
@@ -146,20 +139,26 @@ struct CallDetailView: View {
                 Text(latestCall.date.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 14, weight: .regular))
             }
-            HStack(spacing: 5) {
-                Text(latestCall.direction.rawValue)
-                if let didConnect = latestCall.didConnect {
-                    Text("·")
-                    Text(didConnect ? durationText(for: latestCall.duration) : "Didn’t connect")
-                } else {
-                    Text("·")
-                    Text(durationText(for: latestCall.duration))
+            if latestCall.isMissedIncomingCall {
+                Text("Missed")
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
+            } else {
+                HStack(spacing: 5) {
+                    Image(systemName: latestCall.historyDirectionSymbol)
+                    Text(latestCall.historyDirectionLabel)
+                    if latestCall.didConnect == true {
+                        Text("·")
+                        Text(durationText(for: latestCall.duration))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .font(.system(size: 11, weight: .regular))
+                .padding(.top, 4)
             }
-            .font(.system(size: 11, weight: .regular))
-            .foregroundStyle(.secondary)
-            .padding(.top, 4)
 
             if hasSavedItem {
                 Divider().padding(.top, 13)
@@ -167,9 +166,6 @@ struct CallDetailView: View {
                     if let recordingDuration = latestCall.recordingDuration {
                         savedContentAction(symbol: "record.circle", title: "Call recording", duration: recordingDuration)
                     }
-                if latestCall.savedConversation {
-                    savedContentAction(symbol: "text.bubble", title: "Saved conversation", duration: nil)
-                }
                 }
                 .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
                 .padding(.top, 7)
@@ -187,27 +183,28 @@ struct CallDetailView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(entry.date.formatted(date: .abbreviated, time: .omitted))
                             .font(.system(size: 14, weight: .regular))
-                        HStack(spacing: 5) {
-                            Text(entry.direction.rawValue)
-                            if let didConnect = entry.didConnect {
-                                Text("·")
-                                Text(didConnect ? durationText(for: entry.duration) : "Didn’t connect")
-                            } else {
-                                Text("·")
-                                Text(durationText(for: entry.duration))
+                        if entry.isMissedIncomingCall {
+                            Text("Missed")
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(.red)
+                        } else {
+                            HStack(spacing: 5) {
+                                Image(systemName: entry.historyDirectionSymbol)
+                                Text(entry.historyDirectionLabel)
+                                if entry.didConnect == true {
+                                    Text("·")
+                                    Text(durationText(for: entry.duration))
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            .font(.system(size: 11, weight: .regular))
                         }
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 5) {
                         Text(entry.date.formatted(date: .omitted, time: .shortened))
                             .font(.system(size: 14, weight: .regular))
-                        if entry.savedConversation {
-                            Label("Saved conversation", systemImage: "text.bubble")
-                                .font(.system(size: 10)).foregroundStyle(.secondary)
-                        } else if entry.recordingDuration != nil {
+                        if entry.recordingDuration != nil {
                             Label("Saved Call", systemImage: "record.circle")
                                 .font(.system(size: 10)).foregroundStyle(.secondary)
                         }
@@ -241,7 +238,7 @@ struct CallDetailView: View {
     }
 
     private func savedContentAction(symbol: String, title: String, duration: TimeInterval?) -> some View {
-        Button { showsSavedItem = true } label: {
+        Button { toggleRecordingPlayback() } label: {
             HStack(spacing: 6) {
                 Text(title).font(.system(size: 14, weight: .regular)).foregroundStyle(.primary)
                 Spacer(minLength: 4)
@@ -300,12 +297,21 @@ struct CallDetailView: View {
                 }
 
                 if let conversation = selectedSavedConversation {
+                    let messages = messagesForCall(conversation.id)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
-                            ForEach(Array(conversation.transcript.enumerated()), id: \.offset) { _, line in
-                                Text(line)
-                                    .font(.system(size: 15))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            if messages.isEmpty {
+                                ForEach(Array(conversation.transcript.enumerated()), id: \.offset) { _, line in
+                                    Text("\(conversation.displayLabel): \(line)")
+                                        .font(.system(size: 15))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            } else {
+                                ForEach(messages) { message in
+                                    Text("\(speakerName(for: message, in: conversation)): \(message.body)")
+                                        .font(.system(size: 15))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
                             }
                         }
                     }
@@ -361,13 +367,24 @@ struct CallDetailView: View {
         "\(conversation.date.formatted(date: .abbreviated, time: .omitted)) · \(conversation.date.formatted(date: .omitted, time: .shortened))"
     }
 
+    private func speakerName(for message: CallMessageRecord, in conversation: RecentCall) -> String {
+        switch message.speaker {
+        case .me:
+            let name = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? "You" : name
+        case .them, .unknown:
+            return conversation.contact?.name ?? conversation.displayLabel
+        }
+    }
+
     private func durationText(for duration: TimeInterval) -> String {
         let seconds = max(0, Int(duration))
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     private var sortedHistory: [RecentCall] {
-        history.sorted { $0.date > $1.date }
+        let calls = history.contains(where: { $0.id == call.id }) ? history : history + [call]
+        return calls.sorted { $0.date > $1.date }
     }
 
     private func toggleRecordingPlayback() {

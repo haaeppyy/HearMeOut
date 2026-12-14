@@ -20,6 +20,7 @@ enum CallTarget {
 enum CallEngineEvent {
     case connecting
     case ringing
+    case reconnecting
     case connected
     case remoteJoined(UInt)
     case ended
@@ -47,6 +48,7 @@ protocol CallEngine: AnyObject {
 
     /// Sets the language used for speech synthesis.
     func setLanguage(_ language: String)
+    func setVoiceIdentifier(_ identifier: String?)
 
     /// Both engines now synthesize sender-side — this is the shared
     /// controller driving highlighting and authoritative stop. The View
@@ -55,8 +57,14 @@ protocol CallEngine: AnyObject {
 
     func start(target: CallTarget) async throws
     func end()
+    func stopForRemoteEnd()
     func toggleMute()
-    func toggleSpeaker()
+    func setMicrophoneCaptureMuted(_ muted: Bool)
+    var isSpeakerOn: Bool { get }
+    /// Applies the requested output route. The engine owns the applied route
+    /// state and the view model reads it back after the request.
+    func setSpeakerphone(_ on: Bool)
+    func setRemoteAudioAudible(_ audible: Bool)
     func startRecording() -> String?
     func stopRecording()
 

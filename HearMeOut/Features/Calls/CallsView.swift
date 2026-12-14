@@ -168,6 +168,8 @@ struct CallsView: View {
                 history: recentCalls.filter {
                     PhoneNumber.matchingKey($0.phoneNumber) == PhoneNumber.matchingKey(call.phoneNumber)
                 },
+                profileName: profileStore.displayName,
+                messagesForCall: { callHistoryStore.messages(for: $0) },
                 redial: { startCall(to: call.phoneNumber, contact: call.contact) },
                 saveContact: { contact in
                     contactsStore.upsert(contact)
@@ -348,7 +350,14 @@ struct CallsView: View {
     private var matchingContacts: [Contact] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
-        return savedContacts.filter { !$0.isBlocked && $0.name.localizedCaseInsensitiveContains(query) }
+        let queryDigits = query.filter(\.isNumber)
+        return savedContacts.filter { contact in
+            guard !contact.isBlocked else { return false }
+            let matchesName = contact.name.localizedCaseInsensitiveContains(query)
+            let phoneDigits = contact.phoneNumber.filter(\.isNumber)
+            let matchesNumber = !queryDigits.isEmpty && phoneDigits.contains(queryDigits)
+            return matchesName || matchesNumber
+        }
     }
 
     private var displayedRecentCalls: [RecentCall] {
