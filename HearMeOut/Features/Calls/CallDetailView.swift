@@ -300,17 +300,27 @@ struct CallDetailView: View {
                     let messages = messagesForCall(conversation.id)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
-                            if messages.isEmpty {
-                                ForEach(Array(conversation.transcript.enumerated()), id: \.offset) { _, line in
-                                    Text("\(conversation.displayLabel): \(line)")
-                                        .font(.system(size: 15))
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                            if !conversation.transcript.isEmpty {
+                                ForEach(conversation.transcript) { segment in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(speakerName(for: segment, in: conversation))
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                        Text(segment.text)
+                                            .font(.system(size: 15))
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
                                 }
                             } else {
                                 ForEach(messages) { message in
-                                    Text("\(speakerName(for: message, in: conversation)): \(message.body)")
-                                        .font(.system(size: 15))
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(speakerName(for: message, in: conversation))
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.secondary)
+                                        Text(message.body)
+                                            .font(.system(size: 15))
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
                                 }
                             }
                         }
@@ -367,13 +377,26 @@ struct CallDetailView: View {
         "\(conversation.date.formatted(date: .abbreviated, time: .omitted)) · \(conversation.date.formatted(date: .omitted, time: .shortened))"
     }
 
+    private func speakerName(for segment: TranscriptSegment, in conversation: RecentCall) -> String {
+        switch segment.speaker {
+        case .me:
+            let name = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? "You" : name
+        case .them:
+            return conversation.contact?.name ?? conversation.displayLabel
+        case .unknown:
+            return "Unknown"
+        }
+    }
+
     private func speakerName(for message: CallMessageRecord, in conversation: RecentCall) -> String {
         switch message.speaker {
         case .me:
             let name = profileName.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? "You" : name
-        case .them, .unknown:
+        case .them:
             return conversation.contact?.name ?? conversation.displayLabel
+        case .unknown: return "Unknown"
         }
     }
 
