@@ -26,9 +26,7 @@ struct AudioCallView: View {
                 VStack(spacing: 12) {
                     CallDurationLabel(connectedAt: viewModel.connectedAt, status: viewModel.callState)
 
-                    Text(viewModel.otherPartyDisplayName)
-                        .font(.system(size: 32, weight: .medium))
-                        .foregroundStyle(.white)
+                    CallPartyTitle(title: contact?.name ?? viewModel.otherPartyPhone ?? viewModel.otherPartyDisplayName, fontSize: 32)
                 }
                 // The switch control ends 83 points from the top; keeping the
                 // duration 32 points below it makes the call identity stable.
@@ -55,14 +53,14 @@ struct AudioCallView: View {
                 ZStack {
                     AudioCallControl(
                         symbol: viewModel.isSpeakerOn ? "speaker.wave.2.fill" : "speaker.wave.2",
-                        title: "Audio"
+                        title: "Speaker"
                     ) {
                         viewModel.toggleSpeaker()
                     }
                     .position(x: sideButtonCenterX, y: topButtonCenterY + controlHeight / 2 - buttonSize / 2)
 
                     AudioCallControl(
-                        symbol: viewModel.isMuted ? "mic.slash.fill" : "mic.slash",
+                        symbol: viewModel.isMuted ? "mic.slash.fill" : "mic",
                         title: "Mute"
                     ) {
                         viewModel.toggleMute()
@@ -152,7 +150,7 @@ struct AudioCallView: View {
                         .font(.system(size: 16))
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(viewModel.otherPartyDisplayName)
+                    Text(contact?.name ?? viewModel.otherPartyPhone ?? viewModel.otherPartyDisplayName)
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.primary)
                     if let phone = viewModel.otherPartyPhone {

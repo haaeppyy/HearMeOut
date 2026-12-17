@@ -2,6 +2,10 @@ import Foundation
 import Testing
 @testable import HearMeOut
 
+private func makeCallHistoryTestSignaling() -> CallSignalingClient {
+    CallSignalingClient(baseURL: "http://127.0.0.1") { "test-token" }
+}
+
 /// A finished call has to leave exactly one history row behind, with the
 /// right outcome and — when the user asked for it — a transcript that says
 /// who said what.
@@ -12,7 +16,11 @@ struct CallHistoryTests {
     private func makeStore() throws -> (CallHistoryStore, ContactsStore, AccountScope) {
         let database = try AppDatabase(inMemory: ())
         let scope = AccountScope()
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: makeCallHistoryTestSignaling()
+        )
         let history = CallHistoryStore(
             repository: database.calls,
             scope: scope,
@@ -46,7 +54,9 @@ struct CallHistoryTests {
             startedAt: started,
             connectedAt: connectedAt,
             endedAt: started.addingTimeInterval(60),
-            outcome: outcome
+            outcome: outcome,
+            recordingFilePath: nil,
+            recordingDuration: nil
         )
     }
 
@@ -57,7 +67,7 @@ struct CallHistoryTests {
         #expect(history.calls.count == 1)
 
         let call = history.calls[0]
-        #expect(call.contactName == "Ridhhi")
+        #expect(call.contactName == "+919876543210")
         #expect(call.phoneNumber == "+919876543210")
         #expect(call.status == .completed)
         #expect(call.callSessionID == "11111111-1111-1111-1111-111111111111")
@@ -102,6 +112,94 @@ struct CallHistoryTests {
         #expect(!history.calls[0].savedConversation)
     }
 
+    @Test("Reloading a saved call keeps who said what")
+    func reloadKeepsSpeakers() throws {
+        let (history, _, _) = try makeStore()
+        let started = Date().addingTimeInterval(-60)
+        history.record(
+            summary: summary(outcome: .completed, connectedAt: started),
+            transcript: [
+                TranscriptSegment(speaker: .me, source: .typed, text: "hello", timestamp: started),
+                TranscriptSegment(speaker: .them, source: .asr, text: "hi there", timestamp: started.addingTimeInterval(2)),
+            ]
+        )
+
+        history.load()
+
+        let transcript = try #require(history.calls.first?.transcript)
+        #expect(transcript.map(\.speaker) == [.me, .them])
+        #expect(transcript.map(\.text) == ["hello", "hi there"])
+    }
+
+    @Test("Legacy messages with an unrecognised database sender load as unknown")
+    func legacySpeakerLoadsAsUnknown() throws {
+        let (history, _, _) = try makeStore()
+        let started = Date().addingTimeInterval(-60)
+        let callID = UUID()
+        let call = RecentCall(
+            id: callID,
+            contactName: "Ridhhi",
+            phoneNumber: "+919876543210",
+            callMode: "text",
+            savedConversation: true,
+            transcript: [],
+            contact: nil,
+            date: started,
+            duration: 60,
+            direction: .outgoing,
+            status: .completed,
+            callSessionID: callID.uuidString,
+            connectedAt: started
+        )
+        // A sender value written by an older build that predates attribution.
+        let legacy = CallMessageRecord(
+            id: "legacy-\(callID.uuidString)",
+            recentCallID: callID.uuidString,
+            sender: "old_sender",
+            body: "old line",
+            source: "asr",
+            seq: 0,
+            isFinal: true,
+            sentAt: started
+        )
+        history.record(call, transcript: [legacy])
+
+        history.load()
+
+        #expect(history.calls.first?.transcript.first?.speaker == .unknown)
+        #expect(history.calls.first?.transcript.first?.text == "old line")
+    }
+
+    @Test("Reloading a transcript keeps stable, unique line identities")
+    func reloadKeepsStableTranscriptIDs() throws {
+        let (history, _, _) = try makeStore()
+        let started = Date().addingTimeInterval(-60)
+        history.record(
+            summary: summary(outcome: .completed, connectedAt: started),
+            transcript: [
+                TranscriptSegment(speaker: .me, source: .typed, text: "hello", timestamp: started),
+                TranscriptSegment(speaker: .them, source: .asr, text: "hi there", timestamp: started.addingTimeInterval(2)),
+            ]
+        )
+
+        history.load()
+        let first = try #require(history.calls.first?.transcript).map(\.id)
+        history.load()
+        let second = try #require(history.calls.first?.transcript).map(\.id)
+
+        #expect(first == second)
+        #expect(Set(first).count == first.count)
+    }
+
+    @Test("The save prompt is offered only for a connected call with a transcript")
+    func savePromptDecision() {
+        let now = Date()
+        #expect(CallViewModel.shouldOfferSavePrompt(connectedAt: now, hasTranscript: true))
+        #expect(!CallViewModel.shouldOfferSavePrompt(connectedAt: now, hasTranscript: false))
+        #expect(!CallViewModel.shouldOfferSavePrompt(connectedAt: nil, hasTranscript: true))
+        #expect(!CallViewModel.shouldOfferSavePrompt(connectedAt: nil, hasTranscript: false))
+    }
+
     @Test("The same call written twice does not create two rows")
     func writingTheSameCallTwiceIsIdempotent() throws {
         let (history, _, _) = try makeStore()
@@ -129,7 +227,11 @@ struct HistoryReconciliationTests {
     private func makeStore() throws -> (CallHistoryStore, ContactsStore) {
         let database = try AppDatabase(inMemory: ())
         let scope = AccountScope()
-        let contacts = ContactsStore(repository: database.contacts, scope: scope)
+        let contacts = ContactsStore(
+            repository: database.contacts,
+            scope: scope,
+            signaling: makeCallHistoryTestSignaling()
+        )
         let history = CallHistoryStore(
             repository: database.calls,
             scope: scope,
@@ -164,6 +266,28 @@ struct HistoryReconciliationTests {
             startedAt: started,
             connectedAt: started.addingTimeInterval(5),
             endedAt: started.addingTimeInterval(65)
+        )
+    }
+
+    private func summary(
+        outcome: CallOutcome,
+        callId: String? = "11111111-1111-1111-1111-111111111111",
+        connectedAt: Date? = nil
+    ) -> CallSummary {
+        let started = Date().addingTimeInterval(-60)
+        return CallSummary(
+            callId: callId,
+            otherPartyDisplayName: "Ridhhi",
+            otherPartyPhone: "+919876543210",
+            otherPartyRemoteUserID: "remote-1",
+            direction: .outgoing,
+            callMode: "text",
+            startedAt: started,
+            connectedAt: connectedAt,
+            endedAt: started.addingTimeInterval(60),
+            outcome: outcome,
+            recordingFilePath: nil,
+            recordingDuration: nil
         )
     }
 
@@ -208,11 +332,11 @@ struct HistoryReconciliationTests {
                 TranscriptSegment(speaker: .me, source: .typed, text: "hello", timestamp: started)
             ]
         )
-        #expect(history.calls.first?.savedConversation)
+        #expect(history.calls.first?.savedConversation == true)
 
         history.reconcile(with: [entry()])
         #expect(history.calls.count == 1)
-        #expect(history.calls.first?.savedConversation)
+        #expect(history.calls.first?.savedConversation == true)
         #expect(history.messages(for: history.calls[0].id).map(\.body) == ["hello"])
     }
 

@@ -39,7 +39,16 @@ final class CallHistoryStore: ObservableObject {
                 if record.savedConversation {
                     call.transcript = try repository
                         .fetchMessages(for: record.id)
-                        .map(\.body)
+                        .map { message in
+                            TranscriptSegment(
+                                id: transcriptID(for: message.id),
+                                speaker: message.speaker,
+                                source: message.origin,
+                                text: message.body,
+                                isFinal: message.isFinal,
+                                timestamp: message.sentAt
+                            )
+                        }
                 }
                 return call
             }
@@ -72,11 +81,11 @@ final class CallHistoryStore: ObservableObject {
         let id = summary.callId.flatMap { UUID(uuidString: $0) } ?? UUID()
         let call = RecentCall(
             id: id,
-            contactName: summary.otherPartyDisplayName,
+            contactName: contact?.name ?? summary.otherPartyPhone ?? summary.otherPartyDisplayName,
             phoneNumber: summary.otherPartyPhone ?? "",
             callMode: summary.callMode,
             savedConversation: !transcript.isEmpty,
-            transcript: transcript.map(\.text),
+            transcript: transcript,
             contact: contact,
             date: summary.startedAt,
             duration: summary.duration,
@@ -121,7 +130,20 @@ final class CallHistoryStore: ObservableObject {
     func reconcile(with entries: [ServerCallEntry]) {
         guard let profileID = scope.profileID else { return }
 
+        let deletedIDs: Set<String>
+        do {
+            deletedIDs = try repository.deletedCallIDs(profileID: profileID)
+        } catch {
+            print("Unable to load deleted call history: \(error)")
+            return
+        }
+
         for entry in entries {
+            let entryID = UUID(uuidString: entry.callId)?.uuidString ?? entry.callId
+            if deletedIDs.contains(entryID) {
+                calls.removeAll { $0.id.uuidString == entryID }
+                continue
+            }
             let call = makeCall(from: entry)
             do {
                 try repository.upsert(call: call.record(profileID: profileID))
@@ -179,8 +201,9 @@ final class CallHistoryStore: ObservableObject {
 
     /// Removes a call and the transcript that hung off it.
     func delete(id: UUID) {
+        guard let profileID = scope.profileID else { return }
         do {
-            try repository.delete(id: id.uuidString)
+            try repository.delete(id: id.uuidString, profileID: profileID)
         } catch {
             print("Unable to delete call: \(error)")
             return
@@ -238,5 +261,40 @@ final class CallHistoryStore: ObservableObject {
         } else {
             calls.insert(call, at: 0)
         }
+    }
+
+    /// A stable identity for a stored message.
+    ///
+    /// Message ids are only UUIDs when the row happened to store one; older
+    /// and composite ids (`<callUUID>-message-<n>`) are not. Deriving a
+    /// deterministic UUID keeps a reloaded transcript's identity stable across
+    /// loads instead of minting a fresh random id each time.
+    private func transcriptID(for rawID: String) -> UUID {
+        if let uuid = UUID(uuidString: rawID) { return uuid }
+
+        // Two FNV-1a passes so the high and low halves differ.
+        var high: UInt64 = 0xcbf2_9ce4_8422_2325
+        var low: UInt64 = 0x8422_2325_cbf2_9ce4
+        for byte in rawID.utf8 {
+            high ^= UInt64(byte)
+            high = high &* 0x0000_0100_0000_01b3
+            low ^= UInt64(byte) ^ 0x9e
+            low = low &* 0x0000_0100_0000_01b3
+        }
+
+        var bytes = [UInt8](repeating: 0, count: 16)
+        for i in 0..<8 {
+            bytes[i] = UInt8((high >> (8 * UInt64(7 - i))) & 0xff)
+            bytes[8 + i] = UInt8((low >> (8 * UInt64(7 - i))) & 0xff)
+        }
+        // Stamp RFC 4122 version 4 / variant bits.
+        bytes[6] = (bytes[6] & 0x0f) | 0x40
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
     }
 }

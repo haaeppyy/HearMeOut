@@ -128,6 +128,16 @@ struct PhoneSignUpView: View {
                     .padding(.top, 28)
                     .frame(maxWidth: 343)
 
+                    if let visibleError = errorMessage ?? message {
+                        Text(visibleError)
+                            .font(.system(size: 14))
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 343)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 14)
+                    }
+
                     HStack(alignment: .top, spacing: 16) {
                         Button { acceptedTerms.toggle() } label: {
                             ZStack {
@@ -156,14 +166,6 @@ struct PhoneSignUpView: View {
                     }
                     .padding(.top, 36)
                     .frame(maxWidth: 343)
-
-                    if let visibleError = errorMessage ?? message {
-                        Text(visibleError)
-                            .font(.system(size: 14))
-                            .foregroundStyle(.red)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 14)
-                    }
 
                     Button(action: sendCode) {
                         Text(isSendingCode ? "Sending code…" : "Create Account")
@@ -237,74 +239,173 @@ struct PhoneSignUpView: View {
                 try await auth.sendPhoneOTP(phone: normalizedPhone, displayName: trimmedName, shouldCreateUser: true)
                 onCodeSent(trimmedName, normalizedPhone)
             } catch {
-                errorMessage = error.localizedDescription
+                let description = error.localizedDescription.lowercased()
+                if description.contains("already registered") || description.contains("user already exists") {
+                    errorMessage = "This number already exists as a registered account. Please log in."
+                } else {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
     }
 }
 
-/// Phone sign-in keeps newly created phone-only accounts usable on later visits.
+/// Phone sign-in follows the Log In frames in the HearMeOut Figma file.
 struct PhoneSignInView: View {
     @ObservedObject var auth: AuthService
+    @Binding var message: String?
     let onBackToSignIn: () -> Void
-    let onCodeSent: (_ phone: String) -> Void
+    let onCodeSent: (_ name: String, _ phone: String) -> Void
 
+    @State private var name = ""
     @State private var phone = ""
     @State private var isSendingCode = false
     @State private var errorMessage: String?
-    private let blue = Color(red: 0, green: 136 / 255, blue: 1)
-    private let background = Color(red: 227 / 255, green: 227 / 255, blue: 227 / 255)
+    @State private var isKeyboardVisible = false
+    @FocusState private var focusedInput: SignupInputField?
+
+    private let blue = Color(red: 0, green: 136.0 / 255.0, blue: 1)
+    private let background = Color(red: 227.0 / 255.0, green: 227.0 / 255.0, blue: 227.0 / 255.0)
+    private let disabledButton = Color(red: 209.0 / 255.0, green: 209.0 / 255.0, blue: 214.0 / 255.0)
+    private let disabledButtonText = Color(red: 174.0 / 255.0, green: 174.0 / 255.0, blue: 178.0 / 255.0)
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { _ in
             VStack(spacing: 0) {
-                Text("Sign In")
+                Text("Log In")
                     .font(.system(size: 32, weight: .semibold))
-                Text("Enter your phone number to receive a sign-in code")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(.black)
+                    .frame(height: 38)
+
+                Text("Enter your details to log in to your account")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Color(red: 142.0 / 255.0, green: 142.0 / 255.0, blue: 147.0 / 255.0))
                     .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
                     .padding(.top, 16)
-                SignupTextField(symbol: "phone.fill", placeholder: "Phone no", text: $phone, keyboard: .phonePad)
-                    .padding(.top, 30)
-                if let errorMessage {
-                    Text(errorMessage).font(.system(size: 14)).foregroundStyle(.red).padding(.top, 14)
+
+                VStack(spacing: 20) {
+                    LoginTextField(
+                        symbol: "person.fill",
+                        placeholder: "Name",
+                        text: $name,
+                        keyboard: .default,
+                        focusBinding: $focusedInput,
+                        focusValue: .name
+                    )
+                    LoginTextField(
+                        symbol: "phone.fill",
+                        placeholder: "Phone no",
+                        text: $phone,
+                        keyboard: .phonePad,
+                        focusBinding: $focusedInput,
+                        focusValue: .phone
+                    )
                 }
+                .padding(.top, isKeyboardVisible ? 37 : 30)
+
+                if let visibleError = errorMessage ?? message {
+                    Text(visibleError)
+                        .font(.system(size: 14))
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 12)
+                }
+
                 Button(action: sendCode) {
                     Text(isSendingCode ? "Sending code…" : "Continue")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 16, weight: canContinue ? .semibold : .regular))
+                        .foregroundStyle(canContinue ? .white : disabledButtonText)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(blue, in: Capsule())
+                        .frame(height: 51)
+                        .background(canContinue ? blue : disabledButton, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
-                .disabled(phone.isEmpty || isSendingCode)
-                .padding(.top, 28)
-                Button("Back to Sign Up", action: onBackToSignIn)
-                    .foregroundStyle(blue)
-                    .padding(.top, 20)
+                .buttonStyle(.plain)
+                .disabled(!canContinue || isSendingCode)
+                .padding(.top, isKeyboardVisible ? 29 : 32)
+
+                HStack(spacing: 4) {
+                    Text("Don’t have an account,")
+                        .foregroundStyle(.black)
+                    Button("Sign Up", action: onBackToSignIn)
+                        .foregroundStyle(blue)
+                }
+                .font(.system(size: 16, weight: .regular))
+                .padding(.top, 20)
             }
-            .padding(.horizontal, 32)
-            .padding(.top, geometry.size.height * 0.22)
+            .padding(.horizontal, 29)
+            .padding(.top, isKeyboardVisible ? 87 : 149)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(background)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                isKeyboardVisible = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardVisible = false
+            }
+            .animation(.easeInOut(duration: 0.25), value: isKeyboardVisible)
         }
         .background(background.ignoresSafeArea())
     }
 
+    private var canContinue: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func sendCode() {
+        guard canContinue else { return }
         isSendingCode = true
         errorMessage = nil
+        message = nil
         Task {
             defer { isSendingCode = false }
             do {
                 let normalizedPhone = try PhoneNumber.normalize(phone)
+                let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 try await auth.sendPhoneOTP(phone: normalizedPhone, shouldCreateUser: false)
-                onCodeSent(normalizedPhone)
+                focusedInput = nil
+                onCodeSent(trimmedName, normalizedPhone)
             } catch {
-                errorMessage = error.localizedDescription
+                let description = error.localizedDescription.lowercased()
+                if description.contains("user not found") || description.contains("not registered") || description.contains("signups not allowed") {
+                    errorMessage = "This number is not registered in HearMeOut. Sign up for it."
+                } else {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
+    }
+}
+
+private struct LoginTextField: View {
+    let symbol: String
+    let placeholder: String
+    @Binding var text: String
+    var keyboard: UIKeyboardType
+    let focusBinding: FocusState<SignupInputField?>.Binding
+    let focusValue: SignupInputField
+
+    private let fieldColor = Color(red: 217.0 / 255.0, green: 217.0 / 255.0, blue: 217.0 / 255.0)
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color(red: 142.0 / 255.0, green: 142.0 / 255.0, blue: 147.0 / 255.0))
+                .frame(width: 23)
+            TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(Color(uiColor: .systemGray)))
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(.black)
+                .keyboardType(keyboard)
+                .textContentType(focusValue == .name ? .name : .telephoneNumber)
+                .textInputAutocapitalization(focusValue == .name ? .words : .never)
+                .autocorrectionDisabled()
+                .focused(focusBinding, equals: focusValue)
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 51)
+        .background(fieldColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -315,6 +416,7 @@ struct PhoneOTPVerificationView: View {
     let displayName: String?
     let shouldCreateUser: Bool
     var isPhoneChange = false
+    let onBack: () -> Void
     let onVerified: () -> Void
     let onVerificationFailed: (String) -> Void
 
@@ -334,8 +436,9 @@ struct PhoneOTPVerificationView: View {
 
     var body: some View {
         GeometryReader { _ in
-            VStack(spacing: 0) {
-                Text("Verify your number")
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    Text("Verify your number")
                     .font(.system(size: 32, weight: .semibold))
                     .foregroundStyle(.black)
                     .lineLimit(1)
@@ -419,10 +522,27 @@ struct PhoneOTPVerificationView: View {
                 }
                 .frame(width: 181)
                 .padding(.top, isKeyboardVisible ? 24 : 20)
+                }
+                .padding(.horizontal, 29)
+                .padding(.top, isKeyboardVisible ? 36 : 147)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                Button {
+                    codeFieldFocused = false
+                    onBack()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.black)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back to sign up or log in")
+                .padding(.leading, 20)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, 29)
-            .padding(.top, isKeyboardVisible ? 36 : 147)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(background)
             .contentShape(Rectangle())
             .coordinateSpace(name: "otpVerification")

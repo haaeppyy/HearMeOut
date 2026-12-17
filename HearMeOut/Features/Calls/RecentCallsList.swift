@@ -54,10 +54,13 @@ struct RecentCallsList: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(call.displayLabel)
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(.black)
-                        Text(call.savedConversation ? "↙ mobile · Conversation saved" : "↙ mobile")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(call.isMissedIncomingCall ? .red : .black)
+                        if !call.isMissedIncomingCall {
+                            Label("mobile", systemImage: call.historyDirectionSymbol)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 4)
                     Text(call.date.formatted(date: .omitted, time: .shortened))

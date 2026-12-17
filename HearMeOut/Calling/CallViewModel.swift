@@ -24,6 +24,9 @@ final class CallViewModel: ObservableObject, Identifiable {
     @Published private(set) var isRecording = false
     @Published private(set) var recordingStartedAt: Date?
     @Published private(set) var needsTranscriptSaveDecision = false
+    /// Whether the loudspeaker route is selected. Calls start on the
+    /// receiver/earpiece; the Audio screen's Speaker control enables it.
+    @Published var isRemoteAudioAudible = true
     @Published var errorMessage: String?
 
     @Published private(set) var remoteUid: UInt?
@@ -80,6 +83,7 @@ final class CallViewModel: ObservableObject, Identifiable {
     ///
     /// English (India) by default; the user's profile picks the rest.
     var language: String = "en-IN"
+    private var voiceIdentifier: String?
 
     private let agora: AgoraService
     private let callKit: CallKitManager
@@ -96,6 +100,7 @@ final class CallViewModel: ObservableObject, Identifiable {
     /// Guards against emitting the summary twice — the engine's end event and
     /// the user's own "hang up" can both arrive for the same call.
     private var hasFinished = false
+    private var ringTimeoutTask: Task<Void, Never>?
 
     /// Dependency-injected initializer for testing or when the full stack
     /// is assembled externally.
@@ -134,11 +139,21 @@ final class CallViewModel: ObservableObject, Identifiable {
         self.engine = engine
         subscribe(to: engine)
         subscribe(toTypeAndSpeak: engine.typeAndSpeak)
+        engine.setVoiceIdentifier(voiceIdentifier)
 
         startedAt = Date()
         connectedAt = nil
         hasFinished = false
         callState = .connecting
+        ringTimeoutTask?.cancel()
+        ringTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 45_000_000_000)
+            guard !Task.isCancelled, let self, self.direction == .outgoing,
+                  self.connectedAt == nil, self.callState != .ended else { return }
+            self.engine?.stopForRemoteEnd()
+            self.callState = .ended
+            self.finish(outcome: .cancelled)
+        }
         AVAudioApplication.requestRecordPermission { _ in }
 
         Task {
@@ -157,13 +172,12 @@ final class CallViewModel: ObservableObject, Identifiable {
     func endCall() {
         guard callState != .idle, callState != .ended else { return }
         stopRecording()
-        captionService.stop()
+        engine?.end()
         callState = .ended
         // We hung up. If the call had not connected yet, that is a cancelled
         // call on this side — the callee's side is a missed one, which the
         // server records and the history reconcile picks up.
         finish(outcome: connectedAt == nil ? .cancelled : .completed)
-        engine?.end()
     }
 
     /// Answers an incoming call — called by `AppCallCoordinator` once the
@@ -178,6 +192,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         self.engine = engine
         subscribe(to: engine)
         subscribe(toTypeAndSpeak: engine.typeAndSpeak)
+        engine.setVoiceIdentifier(voiceIdentifier)
 
         startedAt = Date()
         connectedAt = nil
@@ -210,8 +225,33 @@ final class CallViewModel: ObservableObject, Identifiable {
     }
 
     func toggleSpeaker() {
-        engine?.toggleSpeaker()
-        isSpeakerOn.toggle()
+        let requested = !isSpeakerOn
+        engine?.setSpeakerphone(requested)
+        isSpeakerOn = engine?.isSpeakerOn ?? requested
+    }
+
+    func setRemoteAudioAudible(_ audible: Bool) {
+        isRemoteAudioAudible = audible
+        engine?.setRemoteAudioAudible(audible)
+    }
+
+    /// Applies a server-side terminal state without sending a duplicate end
+    /// mutation from this device.
+    func handleRemoteCallStatus(_ status: String, callId: String) {
+        guard direction == .outgoing,
+              (self.callId ?? engine?.callId) == callId,
+              connectedAt == nil,
+              callState != .ended else { return }
+        let outcome: CallOutcome
+        switch status {
+        case "declined": outcome = .declined
+        case "missed": outcome = .missed
+        case "ended": outcome = .completed
+        default: return
+        }
+        engine?.stopForRemoteEnd()
+        callState = .ended
+        finish(outcome: outcome)
     }
 
     /// Applies the initial call interface before its view is displayed.
@@ -221,6 +261,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         usedTextMode = isTextMode
         isTextModeActive = isTextMode
         callMode = isTextMode ? "text" : "audio"
+        engine?.setMicrophoneCaptureMuted(isTextMode)
         if isTextMode, callState == .connected { startCaptionsIfNeeded() }
     }
 
@@ -230,6 +271,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         isTextModeActive = isTextMode
         if isTextMode { usedTextMode = true }
         callMode = isTextMode ? "text" : "audio"
+        engine?.setMicrophoneCaptureMuted(isTextMode)
         if isTextMode {
             stopRecording()
             captionService.stop()
@@ -288,6 +330,11 @@ final class CallViewModel: ObservableObject, Identifiable {
         engine?.setLanguage(language)
     }
 
+    func setVoiceIdentifier(_ identifier: String?) {
+        voiceIdentifier = identifier
+        engine?.setVoiceIdentifier(identifier)
+    }
+
     /// The pause/stop button the View exposes next to the highlighted text.
     /// Authoritative — nothing already queued past this call reaches the
     /// far end, regardless of which engine is active.
@@ -307,7 +354,7 @@ final class CallViewModel: ObservableObject, Identifiable {
         }
 
         captionService.$lines
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] lines in
                 guard let self else { return }
                 self.captionLog = lines
@@ -346,6 +393,9 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     private func subscribe(to engine: CallEngine) {
         engineCancellables.removeAll()
+        isSpeakerOn = engine.isSpeakerOn
+        engine.setMicrophoneCaptureMuted(isTextModeActive)
+        engine.setRemoteAudioAudible(isRemoteAudioAudible)
 
         // Exact text from the other side, over the data stream.
         engine.textChannel?.onText = { [weak self] text in
@@ -363,6 +413,8 @@ final class CallViewModel: ObservableObject, Identifiable {
                     self.callState = .connecting
                 case .ringing:
                     self.callState = .ringing
+                case .reconnecting:
+                    self.callState = .reconnecting
                 case .connected:
                     self.markConnected()
                 case .remoteJoined(let uid):
@@ -391,6 +443,16 @@ final class CallViewModel: ObservableObject, Identifiable {
         transcriptSegments = transcriptStore.segments
     }
 
+    /// Stops recognition and synchronously rebuilds the transcript from the
+    /// flushed caption lines before the coordinator is allowed to save or
+    /// destroy this call's view model. Every end path goes through `finish`,
+    /// including remote Agora termination and CallKit teardown.
+    private func flushCaptions() {
+        captionService.stop()
+        transcriptStore.updateCaptions(captionService.lines)
+        publishTranscript()
+    }
+
     private func markConnected() {
         callState = .connected
         if connectedAt == nil {
@@ -402,9 +464,13 @@ final class CallViewModel: ObservableObject, Identifiable {
 
     /// Emits the summary for this call, once.
     private func finish(outcome: CallOutcome) {
+        ringTimeoutTask?.cancel()
+        ringTimeoutTask = nil
+        flushCaptions()
         guard !hasFinished else { return }
         stopRecording()
         hasFinished = true
+        engine?.end()
         let now = Date()
         let summary = CallSummary(
             callId: callId ?? engine?.callId,
@@ -420,7 +486,12 @@ final class CallViewModel: ObservableObject, Identifiable {
             recordingFilePath: recordingFilePath,
             recordingDuration: recordingDuration
         )
-        if usedTextMode, connectedAt != nil {
+        // Only ask to save when there is an actual conversation to keep. This
+        // is based on transcript content, not on `usedTextMode` — a call that
+        // started in text mode but was switched to audio ends with an empty
+        // transcript, and prompting to save nothing is misleading.
+        let hasTranscript = !transcriptStore.segments.isEmpty
+        if Self.shouldOfferSavePrompt(connectedAt: connectedAt, hasTranscript: hasTranscript) {
             pendingPostCallSummary = summary
             needsTranscriptSaveDecision = true
         } else if usedTextMode, connectedAt == nil {
@@ -438,6 +509,15 @@ final class CallViewModel: ObservableObject, Identifiable {
         } else {
             onCallEnded?(summary)
         }
+    }
+
+    /// Whether a finished call should offer to save its conversation.
+    ///
+    /// Pure and side-effect free so the rule can be tested without standing up
+    /// a live call: only a call that actually connected and captured at least
+    /// one transcript line is worth prompting for.
+    nonisolated static func shouldOfferSavePrompt(connectedAt: Date?, hasTranscript: Bool) -> Bool {
+        connectedAt != nil && hasTranscript
     }
 
     private func startCaptionsIfNeeded() {

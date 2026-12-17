@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Combine
 
@@ -64,11 +65,23 @@ final class ProfileStore: ObservableObject {
         return !selections.isDisjoint(with: ["hearing", "speaking"])
     }
 
-    /// The user's selected speech voice in the profile editor.
+    /// The selected installed voice identifier, with a language voice for profiles
+    /// created before installed voice identifiers were stored.
+    var voiceSelectionIdentifier: String? {
+        if let selection = profile?.voiceSelection,
+           AVSpeechSynthesisVoice(identifier: selection) != nil {
+            return selection
+        }
+        return SpeechVoice.best(for: language)?.identifier
+    }
+
+    /// The selected voice's exact name as the phone reports it.
     var voiceSelection: String {
-        let selection = profile?.voiceSelection ?? "Female - English"
-        // The profile editor no longer offers the old Hindi placeholder voice.
-        return selection == "Female - Hindi" ? "Male - English" : selection
+        if let voiceSelectionIdentifier,
+           let voice = AVSpeechSynthesisVoice(identifier: voiceSelectionIdentifier) {
+            return voice.name
+        }
+        return "System default"
     }
 
     /// Which calling interface the app opens by default.

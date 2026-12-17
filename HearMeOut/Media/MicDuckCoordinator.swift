@@ -16,6 +16,7 @@ final class MicDuckCoordinator {
     private let agora: AgoraService
     private var manuallyMuted = false
     private var ttsDucking = false
+    private var modeMuted = false
 
     init(agora: AgoraService) {
         self.agora = agora
@@ -33,9 +34,16 @@ final class MicDuckCoordinator {
         apply()
     }
 
+    /// Text Mode must not publish live microphone speech, but it must still
+    /// allow the custom typed-speech track to be injected.
+    func setModeMuted(_ muted: Bool) {
+        modeMuted = muted
+        apply()
+    }
+
     var isManuallyMuted: Bool { manuallyMuted }
 
     private func apply() {
-        agora.setMicrophoneCaptureMuted(manuallyMuted || ttsDucking)
+        agora.setMicrophoneCaptureMuted(manuallyMuted || ttsDucking || modeMuted)
     }
 }

@@ -86,19 +86,14 @@ struct ContactDetailView: View {
                 }
             }
             ZStack {
-                CircleActionButton(symbol: "chevron.left", action: close)
+                ContactDetailActionButton(symbol: "chevron.left", action: close)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Edit") { isEditing = true }
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 25)
-                    .frame(height: 46)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay { Capsule().stroke(.white.opacity(0.9), lineWidth: 0.8) }
+                ContactDetailEditButton { isEditing = true }
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 14)
+            .padding(.horizontal, 21)
+            .padding(.top, 22)
+            .frame(height: 72, alignment: .top)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             if isEditing {
                 NewContactView(
@@ -163,6 +158,38 @@ struct ContactDetailView: View {
     }
 }
 
+/// Shared top-bar controls used by both contact detail cards.
+struct ContactDetailActionButton: View {
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: symbol == "checkmark" ? 24 : 22, weight: .medium))
+                .foregroundStyle(.black)
+                .frame(width: 50, height: 50)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay { Circle().stroke(.white.opacity(0.9), lineWidth: 0.8) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ContactDetailEditButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Edit", action: action)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(.black)
+            .frame(width: 72, height: 50)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay { Capsule().stroke(.white.opacity(0.9), lineWidth: 0.8) }
+            .buttonStyle(.plain)
+    }
+}
+
 private struct ContactShareFile: Identifiable {
     let id = UUID()
     let url: URL
@@ -200,9 +227,15 @@ private struct ContactCallHistory: View {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(entry.date.formatted(date: .abbreviated, time: .omitted))
                             .font(.system(size: 18, weight: .medium))
-                        Text(summary(for: entry))
-                            .font(.system(size: 15))
-                            .foregroundStyle(.secondary)
+                        if entry.isMissedIncomingCall {
+                            Text("Missed")
+                                .font(.system(size: 15))
+                                .foregroundStyle(.red)
+                        } else {
+                            Label(summary(for: entry), systemImage: entry.historyDirectionSymbol)
+                                .font(.system(size: 15))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Text(entry.date.formatted(date: .omitted, time: .shortened))
@@ -217,10 +250,9 @@ private struct ContactCallHistory: View {
     }
 
     private func summary(for call: RecentCall) -> String {
-        let direction = call.direction == .outgoing ? "Outgoing ↗" : "Incoming ↙"
-        guard call.didConnect != false else { return "\(direction) · Didn't connect" }
+        guard call.didConnect == true else { return call.historyDirectionLabel }
         let minutes = max(1, Int((call.duration / 60).rounded()))
-        return "\(direction) · \(minutes) mins"
+        return "\(call.historyDirectionLabel) · \(minutes) mins"
     }
 }
 

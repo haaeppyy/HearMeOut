@@ -121,9 +121,30 @@ final class CallRepository {
         }
     }
 
-    func delete(id: String) throws {
-        _ = try db.write { database in
+    /// Hides a call on this account and remembers that choice across later server syncs.
+    func delete(id: String, profileID: String) throws {
+        try db.write { database in
+            let belongsToProfile = try Bool.fetchOne(
+                database,
+                sql: "SELECT EXISTS(SELECT 1 FROM recent_call WHERE id = ? AND profile_id = ?)",
+                arguments: [id, profileID]
+            ) ?? false
+            guard belongsToProfile else { return }
+            try database.execute(
+                sql: "INSERT OR IGNORE INTO deleted_call (profile_id, call_id) VALUES (?, ?)",
+                arguments: [profileID, id]
+            )
             try RecentCallRecord.deleteOne(database, key: id)
+        }
+    }
+
+    func deletedCallIDs(profileID: String) throws -> Set<String> {
+        try db.read { database in
+            Set(try String.fetchAll(
+                database,
+                sql: "SELECT call_id FROM deleted_call WHERE profile_id = ?",
+                arguments: [profileID]
+            ))
         }
     }
 
@@ -231,6 +252,11 @@ final class AccountRepository {
                         sql: "UPDATE recent_call SET profile_id = ? WHERE profile_id = ?",
                         arguments: [userID, legacyID]
                     )
+                    try database.execute(
+                        sql: "INSERT OR IGNORE INTO deleted_call (profile_id, call_id) SELECT ?, call_id FROM deleted_call WHERE profile_id = ?",
+                        arguments: [userID, legacyID]
+                    )
+                    try database.execute(sql: "DELETE FROM deleted_call WHERE profile_id = ?", arguments: [legacyID])
                     try LocalProfileRecord.deleteOne(database, key: legacyID)
                 }
                 return existing
@@ -271,6 +297,11 @@ final class AccountRepository {
                 sql: "UPDATE recent_call SET profile_id = ? WHERE profile_id = ?",
                 arguments: [userID, legacyID]
             )
+            try database.execute(
+                sql: "INSERT OR IGNORE INTO deleted_call (profile_id, call_id) SELECT ?, call_id FROM deleted_call WHERE profile_id = ?",
+                arguments: [userID, legacyID]
+            )
+            try database.execute(sql: "DELETE FROM deleted_call WHERE profile_id = ?", arguments: [legacyID])
             try LocalProfileRecord.deleteOne(database, key: legacyID)
             return adopted
         }

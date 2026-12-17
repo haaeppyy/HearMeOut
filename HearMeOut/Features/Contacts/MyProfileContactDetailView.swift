@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 import PhotosUI
@@ -16,7 +17,7 @@ struct MyProfileContactDetailView: View {
     @State private var draftName = ""
     @State private var draftPhone = ""
     @State private var draftAssistance: Set<String> = []
-    @State private var draftVoice = "Female - English"
+    @State private var draftVoice = ""
     @State private var isVoicePickerExpanded = false
     @State private var draftImage: UIImage?
     @State private var selectedPhoto: PhotosPickerItem?
@@ -24,7 +25,7 @@ struct MyProfileContactDetailView: View {
     @State private var errorMessage: String?
 
     private let background = Color(red: 243 / 255, green: 243 / 255, blue: 243 / 255)
-    private let voiceChoices = ["Female - English", "Male - English"]
+    private var voiceChoices: [AVSpeechSynthesisVoice] { SpeechVoice.installed }
 
     private var currentAssistance: Set<String> {
         Set((profileStore.callAssistance ?? "")
@@ -89,7 +90,7 @@ struct MyProfileContactDetailView: View {
 
     private var navigationBar: some View {
         HStack {
-            profileActionButton(symbol: "chevron.left", size: 50, action: {
+            ContactDetailActionButton(symbol: "chevron.left", action: {
                 if isEditing {
                     isEditing = false
                     resetDraft()
@@ -101,18 +102,12 @@ struct MyProfileContactDetailView: View {
             Spacer()
 
             if isEditing {
-                profileActionButton(symbol: "checkmark", size: 50, action: saveDraft)
+                ContactDetailActionButton(symbol: "checkmark", action: saveDraft)
             } else {
-                Button("Edit") {
+                ContactDetailEditButton {
                     resetDraft()
                     isEditing = true
                 }
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.black)
-                .frame(width: 72, height: 50)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay { Capsule().stroke(.white.opacity(0.9), lineWidth: 0.8) }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 21)
@@ -224,7 +219,7 @@ struct MyProfileContactDetailView: View {
         VStack(spacing: 0) {
             Button { isVoicePickerExpanded.toggle() } label: {
                 HStack {
-                    Text(draftVoice)
+                    Text(voiceChoices.first(where: { $0.identifier == draftVoice })?.name ?? profileStore.voiceSelection)
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(Color(red: 45 / 255, green: 45 / 255, blue: 45 / 255))
                     Spacer()
@@ -241,45 +236,40 @@ struct MyProfileContactDetailView: View {
 
             if isVoicePickerExpanded {
                 VStack(spacing: 0) {
-                    ForEach(voiceChoices, id: \.self) { voice in
-                        Button {
-                            draftVoice = voice
-                            isVoicePickerExpanded = false
-                        } label: {
-                            HStack {
-                                Text(voice).font(.system(size: 16, weight: .regular))
-                                Spacer()
-                            }
-                            .foregroundStyle(draftVoice == voice ? Color(red: 45 / 255, green: 45 / 255, blue: 45 / 255) : .primary)
-                            .padding(.horizontal, 9)
-                            .frame(height: 35)
-                            .background {
-                                if draftVoice == voice {
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .stroke(Color.blue, lineWidth: 1)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(voiceChoices, id: \.identifier) { voice in
+                                Button {
+                                    draftVoice = voice.identifier
+                                    isVoicePickerExpanded = false
+                                } label: {
+                                    HStack {
+                                        Text(voice.name).font(.system(size: 16, weight: .regular))
+                                        Spacer()
+                                        if draftVoice == voice.identifier {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundStyle(.blue)
+                                        }
+                                    }
+                                    .foregroundStyle(Color.primary)
+                                    .padding(.horizontal, 9)
+                                    .frame(height: 40)
+                                    .background {
+                                        if draftVoice == voice.identifier {
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .stroke(Color.blue, lineWidth: 1)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
+                                .padding(.horizontal, 12)
+                                .frame(height: 44)
                             }
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .frame(height: 41)
                     }
-
-                    Button {
-                        // Custom voice setup is intentionally left unconnected.
-                    } label: {
-                        HStack {
-                            Text("Custom Voice")
-                                .font(.system(size: 16, weight: .regular))
-                                .foregroundStyle(Color.blue)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 21)
-                        .frame(height: 41)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    .frame(maxHeight: 280)
                 }
                 .padding(.vertical, 5)
                 .background(Color(red: 232 / 255, green: 232 / 255, blue: 232 / 255))
@@ -353,23 +343,11 @@ struct MyProfileContactDetailView: View {
             .frame(height: 21)
     }
 
-    private func profileActionButton(symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: symbol == "checkmark" ? 24 : 22, weight: .medium))
-                .foregroundStyle(.black)
-                .frame(width: size, height: size)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay { Circle().stroke(.white.opacity(0.9), lineWidth: 0.8) }
-        }
-        .buttonStyle(.plain)
-    }
-
     private func resetDraft() {
         draftName = profileStore.displayName
         draftPhone = profileStore.phoneNumber
         draftAssistance = currentAssistance
-        draftVoice = profileStore.voiceSelection
+        draftVoice = profileStore.voiceSelectionIdentifier ?? SpeechVoice.installed.first?.identifier ?? ""
         draftImage = image
     }
 
@@ -469,6 +447,7 @@ private struct PhoneNumberChangeFlow: View {
                     displayName: nil,
                     shouldCreateUser: false,
                     isPhoneChange: true,
+                    onBack: { self.pendingPhone = nil },
                     onVerified: {
                         Task {
                             isSaving = true
@@ -478,20 +457,7 @@ private struct PhoneNumberChangeFlow: View {
                         }
                     },
                     onVerificationFailed: { errorMessage = $0 }
-                )
-                .overlay(alignment: .topLeading) {
-                    Button { self.pendingPhone = nil } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(.black)
-                            .frame(width: 46, height: 46)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay { Circle().stroke(.white.opacity(0.9), lineWidth: 0.8) }
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 24)
-                    .padding(.top, 12)
-                }
+)
             } else {
                 phoneEntry
             }

@@ -235,6 +235,16 @@ enum DatabaseMigrator {
             }
         }
 
+        migrator.registerMigration("v7_deleted_call_history") { database in
+            try database.execute(sql: """
+                CREATE TABLE deleted_call (
+                    profile_id TEXT NOT NULL REFERENCES local_profile(id) ON DELETE CASCADE,
+                    call_id TEXT NOT NULL,
+                    PRIMARY KEY (profile_id, call_id)
+                )
+                """)
+        }
+
         try migrator.migrate(writer)
     }
 }
